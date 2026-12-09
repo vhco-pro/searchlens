@@ -289,7 +289,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./...`: pass. The CrUX case keeps ALL, records PHONE as an `http 503` gap after 4 requests and still asks DESKTOP once; a refused code exchange shows `Return to the terminal to see whether sign-in finished.` In `TestReadOnly` the redirect case now expects 3 requests, one per CrUX view, since a failed view no longer stops the others; none is followed or retried. `go vet ./...`, `golangci-lint run`: 0 issues; `govulncheck ./...`: no vulnerabilities.
 - [x] T20 `internal/export/client_test.go` - a failing test where the server sends a 200 and part of the body, then stalls past the client timeout; the read error, wrapped, gives `network` instead of `timeout`; `go test ./internal/export -run TestReasonBodyTimeout` fails (AC-04)
       Evidence: `go test -count=1 ./internal/export -run TestReasonBodyTimeout`: fails with `reason "network", want timeout` after the server sends a 200 and `{"rows":[`, then stalls past the 50 ms client timeout.
-- [ ] T21 `internal/export/client.go` - `Reason` gives `timeout` for any wrapped error that reports a timeout; T20 passes and `go test ./...` passes (AC-04)
+- [x] T21 `internal/export/client.go` - `Reason` gives `timeout` for any wrapped error that reports a timeout; T20 passes and `go test ./...` passes (AC-04)
+      Evidence: `go test -count=1 ./...`: pass, including `TestReasonBodyTimeout` (a stalled body now gives `timeout`) and `TestClientErrorsHideURL` (a refused connection still gives `network`). `go vet ./...`, `golangci-lint run`: 0 issues.
 
 ## Open Questions
 

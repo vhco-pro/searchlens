@@ -53,7 +53,14 @@ func Reason(err error) string {
 		return fmt.Sprintf("http %d", se.Code)
 	}
 	var re *requestError
-	if errors.As(err, &re) && re.timeout {
+	if errors.As(err, &re) {
+		if re.timeout {
+			return "timeout"
+		}
+		return "network"
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
 		return "timeout"
 	}
 	return "network"

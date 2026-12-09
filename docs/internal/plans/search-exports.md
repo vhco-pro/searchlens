@@ -251,7 +251,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./internal/google` before the export existed: build failure, `undefined: API`.
 - [x] T7 `internal/google/export.go` - totals, per-day detail paging, `settled_through`, `row_cap_reached` and sitemaps; T6 passes (AC-02)
       Evidence: `go test -count=1 -v -run TestExport ./internal/google`: 5 pass (four `settled_through` cases: day before `first_incomplete_date`, the day before the first requested day, `null` with no rows, the latest row date without metadata; and the exact keys, 50,003 page rows over three pages with an empty one, 5 and 4 detail requests, the capped day and the sitemap); `go vet ./...`, `golangci-lint run`: 0 issues.
-- [ ] T8 `internal/google/inspect_test.go` - failing `TestInspect` with three URLs and a 429 on the second; it fails because inspect does not exist (AC-05)
+- [x] T8 `internal/google/inspect_test.go` - failing `TestInspect` with three URLs and a 429 on the second; it fails because inspect does not exist (AC-05)
+      Evidence: `go test -count=1 ./internal/google` before inspect existed: build failure, `api.Inspect undefined (type *API has no field or method Inspect)`.
 - [ ] T9 `internal/google/inspect.go` - URL Inspection that stops at a 429; T8 passes (AC-05)
 - [ ] T10 `internal/bing/bing_test.go`, `internal/crux/crux_test.go` - failing Bing and CrUX cases from the Test Plan; they fail because the sources do not exist (AC-03)
 - [ ] T11 `internal/bing/bing.go`, `internal/crux/crux.go` - the Bing and CrUX sources and origin derivation; T10 passes (AC-03)

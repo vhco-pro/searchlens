@@ -2,6 +2,7 @@ package export
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -129,6 +130,30 @@ func TestClientErrorsHideURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), key) {
 		t.Fatalf("network error contains the key: %v", err)
+	}
+}
+
+func TestReasonBodyTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"rows":[`))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	c := fastClient()
+	c.HTTP.Timeout = 50 * time.Millisecond
+	req, _ := http.NewRequest(http.MethodGet, srv.URL, http.NoBody)
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("headers: %v", err)
+	}
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	if err == nil {
+		t.Fatal("read finished, want a timeout")
+	}
+	if got := Reason(fmt.Errorf("reading the response: %w", err)); got != "timeout" {
+		t.Fatalf("reason %q, want timeout", got)
 	}
 }
 

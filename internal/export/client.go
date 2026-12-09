@@ -11,8 +11,14 @@ import (
 	"time"
 )
 
-// ErrSignInExpired means Google refused the stored refresh token.
-var ErrSignInExpired = errors.New("sign-in expired")
+var (
+	// ErrSignInExpired means Google refused the stored refresh token.
+	ErrSignInExpired = errors.New("sign-in expired")
+	// ErrNotConfigured means a source has no credentials.
+	ErrNotConfigured = errors.New("not configured")
+	// ErrNoCrUXData means CrUX has no data for any view of the origin.
+	ErrNoCrUXData = errors.New("no CrUX data")
+)
 
 // StatusError is a response outside 2xx. It keeps only the status code, never the body.
 type StatusError struct{ Code int }
@@ -34,8 +40,10 @@ func Reason(err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, ErrSignInExpired) {
-		return "sign-in expired"
+	for _, known := range []error{ErrSignInExpired, ErrNotConfigured, ErrNoCrUXData} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
 	}
 	var se *StatusError
 	if errors.As(err, &se) {

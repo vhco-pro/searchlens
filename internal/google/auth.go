@@ -29,7 +29,7 @@ const (
 )
 
 // ErrNotConfigured means there is no usable sign-in.
-var ErrNotConfigured = errors.New("not configured")
+var ErrNotConfigured = export.ErrNotConfigured
 
 // Store is the directory holding the Google token.
 type Store struct{ Dir string }

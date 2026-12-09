@@ -305,9 +305,9 @@ None.
 ## Deferred
 
 - D-01: A consistent snapshot of a day's detail rows when Google changes them between page requests.
-  From: R-1 F-04, stated limit. Verdict: pending.
+  From: R-1 F-04, stated limit. Verdict: drop, `settled_through` already marks the days Google can still change, and a final day's rows do not change between pages.
 - D-02: Two URL-prefix properties whose paths differ only by `/` and `-`, such as `/a/b/` and `/a-b/`, share one output directory name.
-  From: R-5 F-01, deferred by the owner's request to close the feature. Verdict: pending.
+  From: R-5 F-01, deferred by the owner's request to close the feature. Verdict: follow-up https://github.com/vhco-pro/searchlens/issues/3
 
 ## Review Log
 

@@ -1,14 +1,18 @@
 ---
 status: draft
-status_description: "Being written; not yet reviewed."
+status_description: "Revised after spec review R-1; two owner questions open."
 issue: null
 goal: "One command saves a site's Search Console, Bing Webmaster and CrUX data as dated read-only JSON files that say which days are final."
 covers:
   - cmd/
   - internal/
   - .github/workflows/
+  - .golangci.yml
   - go.mod
   - README.md
+  - AGENTS.md
+  - Makefile
+  - .githooks/
 ---
 
 # Plan: Search exports
@@ -22,29 +26,34 @@ Bing Webmaster Tools and the Chrome UX Report and saves it as dated JSON files. 
 
 The vh-adlc SEO assessment reports Search Console and Bing as coverage gaps unless someone supplies an
 export, and the measured change loop in vh-adlc #168 needs a Search Console baseline and a comparison for
-the same pages. burns-gsc does this, but it is a day old, one squashed commit, and ships write tools. This
-feature builds the read part ourselves, small.
+the same pages. burns-gsc does this, but it is days old and ships write tools. This feature builds the read
+part ourselves, small.
 
-What you get: `searchlens auth google` signs in once with your own Google OAuth desktop client, read-only
+What you get: `searchlens auth google` signs in with your own Google OAuth desktop client, read-only
 scope. `searchlens export` writes one new directory per run with `google.json`, `bing.json` and
 `crux.json`, plus `run.json` written last. Google data comes in three groupings (daily totals, by page, by
-page and query) and carries `settled_through`, the last day Google has finished counting. A source without
-credentials, or one that fails, is written as a gap with the reason, never as zeros. `searchlens inspect`
-saves URL Inspection results for named pages.
+page and query), fetched one day at a time as Google recommends, and carries `settled_through`: the last
+day Google has finished counting, taken only from what Google returned. Bing's finality is recorded as
+unknown. CrUX always covers its own last 28 days, recorded as such. A source without credentials, or one
+that fails, is written as a gap with a short fixed reason, never as zeros and never with the API's own
+error text. `searchlens inspect` saves URL Inspection results for named pages.
 
 Left out: GA4, any write call (sitemap submit, Indexing API, Bing URL submit), analysis and reports,
 country and device splits, image or video search, a hosted mode, release binaries and a container. You
 install it with `go install`. Wiring it into vh-adlc is later work under #168.
 
 Defaults and risks: the Google token lives in your user config directory with mode 0600; Bing and CrUX
-keys come from environment variables. Tests use local fakes only, so a live sign-in is a step you run once
-by hand.
+keys come from environment variables. With the Google consent screen in Testing, Google expires the
+sign-in after seven days; the README says how to avoid that and how to sign in again. Tests use local
+fakes only, so a live sign-in is a step you run once by hand. Rows that Google changes while a day is being
+paged can be missed or doubled; that is a stated limit.
 
 Two decisions are yours: whether it also runs as an MCP server, and whether the repository is public or
-private. Private means CI runs on your machine through a pre-commit hook.
+private. Private means CI runs on your machine through `make verify` and a pre-commit hook.
 
-Nothing has been built or reviewed yet. Accepting this authorizes the implementation on a feature branch
-in this repository; pushing, opening a PR and merging each still need your request.
+Spec review R-1 returned 12 should-fix findings and a nit; all are applied in this revision. Nothing is
+built yet. Accepting this authorizes the implementation on a feature branch in this repository; pushing,
+opening a PR and merging each still need your request.
 
 ### Background
 
@@ -60,23 +69,27 @@ assessment or comparison. That works for an occasional assessment. It does not g
 same-page baselines, and the web exports carry no marker for days Google is still counting.
 
 Why a small tool beats it. The APIs already return what is needed, and a command can save it the same way
-every time. The other ready-made option, burns-gsc, was created on 2026-12-08, has one commit and 8 stars
-(`gh repo view burnszilla/burns-gsc`), runs about 9,600 lines of JavaScript, and includes write tools such
-as `lib/indexing.mjs` (736 lines). This feature keeps only the read calls.
+every time. The ready-made option, burns-gsc, was created on 2026-12-08 (`gh repo view
+burnszilla/burns-gsc`), runs about 9,600 lines of JavaScript, and includes write tools such as
+`lib/indexing.mjs`. This feature keeps only the read calls.
 
 What the APIs give, from their references (Sources):
 
 - Search Analytics `query` takes a date range, dimensions including `date`, `page` and `query`, `rowLimit`
-  up to 25,000 and a `startRow` offset. With `dataState: all` and the `date` dimension it returns
-  `metadata.first_incomplete_date`, after which values "may still change noticeably". Dates are in
-  Pacific time. The method exposes at most 50,000 rows per day per search type, and grouping by page or
-  query drops some data.
-- URL Inspection `index:inspect` returns the indexed status of one URL. Both methods accept the
-  `webmasters.readonly` scope.
+  up to 25,000 and a `startRow` offset. Days without data are omitted. With `dataState: all` and the
+  `date` dimension it returns `metadata.first_incomplete_date` when the range holds incomplete days, after
+  which values "may still change noticeably". Dates are in Pacific time. Google recommends querying one
+  day at a time and paging by 25,000 rows until an empty page; the method exposes at most 50,000 rows per
+  day per search type, and grouping by page or query drops some data.
+- URL Inspection `index:inspect` returns the indexed status of one URL, with a quota of 2,000 queries a
+  day per site. Both methods accept the `webmasters.readonly` scope. Sign-in and refresh go through
+  Google's OAuth token endpoint, and a Testing-status consent screen gives refresh tokens that expire after
+  seven days.
 - Bing `GetQueryStats` and `GetPageStats` take `siteUrl` and an API key; Microsoft says the data updates
   weekly.
-- CrUX `records:queryRecord` needs an API key and returns metrics for an origin or URL, optionally per form
-  factor.
+- CrUX `records:queryRecord` needs an API key and returns metrics for an origin or URL over its own
+  collection period, optionally per form factor. A form factor with too little data returns not found even
+  when the all-devices record exists.
 
 ## Scope
 
@@ -87,8 +100,8 @@ In scope:
 - Google Search Console reads: Search Analytics for search type `web`, the sitemaps list and URL
   Inspection.
 - Bing Webmaster query and page statistics, and CrUX origin metrics.
-- A CI workflow that runs the checks below, replacing the template's release workflow, Dockerfile,
-  GoReleaser and GitVersion files.
+- The checks below, run where the repository's visibility puts them, replacing the template's release
+  workflow, Dockerfile, GoReleaser and GitVersion files.
 - A README with setup and usage.
 
 Out of scope, by name: GA4; every write call, including sitemap submission, the Indexing API and Bing URL
@@ -96,60 +109,89 @@ submission; analysis such as decay, cannibalization or reports; country, device 
 splits; search types other than `web`; a hosted or multi-user mode; release binaries, Homebrew and
 containers; and changes to vh-adlc.
 
+Not handled: rows Google changes between two page requests for the same day can be missed or appear
+twice; the export does not take a consistent snapshot, because the API offers none (R-1 F-04).
+
 ## Design
 
 **Commands.**
 
-- `searchlens auth google --client <file>` reads the user's OAuth desktop client JSON, runs the
-  loopback-redirect flow with PKCE and a random `state` on `127.0.0.1`, requests only
-  `https://www.googleapis.com/auth/webmasters.readonly`, and saves the token to
-  `<os.UserConfigDir>/searchlens/google-token.json`, directory mode 0700 and file mode 0600. The client
-  file path is stored next to it so later runs can refresh the token; the file itself is not copied.
+- `searchlens auth google --client <file>` reads the user's OAuth desktop client JSON, opens Google's
+  consent page in the browser with a loopback redirect to `127.0.0.1`, PKCE and a random `state`, requests
+  only `https://www.googleapis.com/auth/webmasters.readonly`, exchanges the code at Google's token
+  endpoint and saves the token to `<os.UserConfigDir>/searchlens/google-token.json`, directory mode 0700
+  and file mode 0600. The client file path is stored next to it so later runs can refresh the token; the
+  file itself is not copied.
 - `searchlens export --site <property> --from <date> --to <date> [--out <dir>] [--bing-site <url>]
-  [--origin <url>]` writes a new run directory `<out>/<site slug>/<UTC timestamp>/`. `--out` defaults to
-  `exports`. For an `sc-domain:example.com` property, `--bing-site` defaults to `https://example.com/` and
-  `--origin` to `https://example.com`; for a URL-prefix property, both default to that URL.
+  [--origin <origin>]` writes a new run directory `<out>/<site slug>/<UTC timestamp>/`. `--out` defaults
+  to `exports`. For `sc-domain:example.com`, `--bing-site` defaults to `https://example.com/` and
+  `--origin` to `https://example.com`. For a URL-prefix property such as `https://example.com/pets/`,
+  `--bing-site` defaults to the property URL and `--origin` to its scheme and host,
+  `https://example.com`. An `--origin` with a path, query or fragment is refused before any request.
 - `searchlens inspect --site <property> --url <url> [--url ...] [--out <dir>]` writes `inspect.json` in a
   new run directory.
 
+**Endpoints.** These are the only requests searchlens sends:
+
+- OAuth: `POST https://oauth2.googleapis.com/token`, for the code exchange and refresh. The consent page
+  on `accounts.google.com` opens in the user's browser; searchlens does not request it.
+- Google data: `POST https://www.googleapis.com/webmasters/v3/sites/<site>/searchAnalytics/query`,
+  `GET https://www.googleapis.com/webmasters/v3/sites/<site>/sitemaps` and
+  `POST https://searchconsole.googleapis.com/v1/urlInspection/index:inspect`.
+- Bing: `GET https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats` and `.../GetPageStats`.
+- CrUX: `POST https://chromeuxreport.googleapis.com/v1/records:queryRecord`.
+
+The HTTP client follows no redirects. There is no flag, command or code path for any other request.
+
 **Sources.** Each source runs on its own; one failing never stops the others.
 
-- Google. Three Search Analytics requests, each with `type: web`, `dataState: all` and paged by 25,000
-  rows until a page comes back empty: dimensions `date` (totals), `date,page` and `date,page,query`. From
-  the totals request, `settled_through` is the day before `metadata.first_incomplete_date`, or `--to` when
-  that field is absent. Any date in a grouping with 50,000 rows sets `row_cap_reached` with those dates.
-  The file states that page and query groupings omit some data, so their sums can be lower than the
-  totals. It also holds the property's sitemaps list.
-- Bing, when `BING_API_KEY` is set. `GetQueryStats` and `GetPageStats` through the JSON endpoint on
-  `ssl.bing.com`, keeping rows dated inside the range. `settled_through` is the latest date Bing returned,
-  with a note that Bing updates weekly and gives no finality signal.
+- Google. Totals: one Search Analytics request over the whole range with dimension `date`, `type: web`
+  and `dataState: all`; it returns at most one row per day, so it needs no paging. `settled_through` is
+  the day before `metadata.first_incomplete_date` when Google returns it; otherwise the latest date in the
+  totals rows; and `null` when there are no rows. The requested `--to` never sets it. Details: for each
+  day in the range, the `date,page` and `date,page,query` groupings are paged by 25,000 rows until an
+  empty page. A day whose grouping reaches 50,000 rows is listed in `row_cap_reached`. The file states
+  that page and query groupings omit some data, so their sums can be lower than the totals. It also holds
+  the property's sitemaps list.
+- Bing, when `BING_API_KEY` is set. `GetQueryStats` and `GetPageStats`, keeping rows dated inside the
+  range. `finality` is `unknown`, since Bing updates weekly and gives no finality signal, and
+  `latest_date` is the latest date among the kept rows, or `null`.
 - CrUX, when `CRUX_API_KEY` is set. `records:queryRecord` for the origin, once for all devices and once
-  each for `PHONE` and `DESKTOP`, keeping the response's collection period. A 404 means CrUX has no data
-  for that origin and is recorded as a gap with that reason.
-- Inspect. One `index:inspect` call per URL, keeping verdict, coverage state, robots and indexing state,
-  last crawl time and canonicals as returned.
+  each for `PHONE` and `DESKTOP`. The file records the effective `origin` and each view's collection
+  period, separate from `--from` and `--to`, since CrUX always covers its own last 28 days. Each view is
+  stored on its own; a view that returns 404 is recorded as `no_data`. The source is `ok` when any view
+  has data and a `gap` with reason `no CrUX data` when all three return 404. A 404 is never a failure.
+- Inspect. One `index:inspect` call per URL, keeping the returned index status as is. A 429 is not retried
+  here: that URL and every later one is written as a gap with reason `quota`, and the later ones are not
+  requested.
 
 **Files.** Every file has `schema_version: 1`, `source`, `site`, the requested range and settings,
 `fetched_at` in UTC, and `status` of `ok` or `gap`. An `ok` file holds the rows with the API's own field
-names and values, `settled_through` where the source has one, and `timezone` (`America/Los_Angeles` for
-Google). A `gap` file holds `reason`: `not configured`, or the HTTP status and the API's error message. A
-missing number is never written as zero. `run.json` is written last and lists each source's status, so a
-directory without it is an interrupted run.
+names and values, and `timezone` (`America/Los_Angeles` for Google). A `gap` file holds `reason`, one of
+a fixed set: `not configured`, `sign-in expired`, `http <status>`, `quota`, `timeout`, `network` or `no
+CrUX data`. The API's error text is never saved. A missing number is never written as zero. `run.json`
+is written last and lists each source's status.
 
-**Failure, retry and concurrency.** Requests use a context with a 30-second timeout. A 429 or 5xx is
-retried at most three times with backoff; after that the source becomes a gap. URL Inspection's quota is
-2,000 calls a day per property; on a 429 the remaining URLs are written as gaps. Every file is written to a
-temporary name and renamed. The run directory is created with `os.Mkdir`, so two runs in the same second
-fail rather than mix files; the second run reports the clash and exits non-zero. A token refresh writes the
-token file the same way, and Google refresh tokens survive concurrent use. The exit code is 0 when every
-source is `ok` or `not configured`, and 1 when any source failed.
+**Failure, retry and concurrency.** Requests use a context with a 30-second timeout. In `export`, a 429 or
+5xx is retried at most three times with backoff; after that the source becomes a gap. A refresh that
+Google answers with `invalid_grant` makes the Google source a gap with reason `sign-in expired`, and the
+message tells the user to run `searchlens auth google`. Every file is written to a temporary name and
+renamed. The run directory is created with `os.Mkdir`, so two runs in the same second fail rather than
+mix files; the second run reports the clash. If creating the directory or writing any file fails, the
+command stops, writes no `run.json` and exits 1, so a directory without `run.json` is an incomplete run.
+A token refresh writes the token file the same way. The exit code is 0 when every source is `ok`, `not
+configured` or `no CrUX data`, and 1 otherwise.
 
 **Secrets.** Tokens, the client secret and API keys never appear in files under the run directory, in
-logs or in error messages. Bing and CrUX keys travel in the request URL, so a request URL is never logged
-or saved.
+logs or in error messages. Bing and CrUX keys travel in the request URL, and Go's request errors include
+that URL, so neither request URLs nor raw request errors are logged or saved; only the fixed reasons
+above are.
 
-**Read-only.** The code calls only the read endpoints named above. There is no flag, command or code path
-for a write call.
+**Checks.** Public repository: a GitHub workflow runs `go test ./...`, `go vet ./...`, `golangci-lint
+run` and `govulncheck ./...` on push and pull request. Private repository: `make verify` runs the same
+checks read-only, `.githooks/pre-commit` runs it with `git config core.hooksPath .githooks`, the workflow
+triggers only on `workflow_dispatch`, and AGENTS.md lists the command and the hook setup, as the pinned
+delivery convention requires.
 
 **Upgrade and rollback.** This is the first version. Later versions bump `schema_version` when a file's
 shape changes; a reader checks it.
@@ -161,38 +203,40 @@ the standard library for HTTP and JSON. No Google API client library.
 ## Acceptance Criteria
 
 - [ ] AC-01: `searchlens auth google --client <file>` asks Google only for the `webmasters.readonly`
-  scope, uses PKCE and a checked `state`, and saves the token with mode 0600 in a 0700 directory.
-- [ ] AC-02: `searchlens export` writes a new run directory whose `google.json` holds every row of the
-  three groupings across all pages of results, `settled_through` set from
-  `metadata.first_incomplete_date`, `row_cap_reached` with the capped dates, and the sitemaps list.
-- [ ] AC-03: With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range and
-  their `settled_through`. With `CRUX_API_KEY` set, `crux.json` holds the origin metrics for all devices,
-  phone and desktop with their collection period.
-- [ ] AC-04: A source without credentials is a `gap` file with reason `not configured`. A source that
-  fails after retries is a `gap` file with its HTTP status and the API's message. The other sources still
-  write, `run.json` lists every status, and the exit code is 1 only when a source failed.
-- [ ] AC-05: `searchlens inspect` writes `inspect.json` with each URL's returned index status, and records
-  URLs left after a quota error as gaps.
+  scope, uses PKCE and a checked `state`, and saves the token with mode 0600 in a 0700 directory. A later
+  run refreshes an expired access token, and a refresh answered with `invalid_grant` gives the `sign-in
+  expired` gap and tells the user to sign in again.
+- [ ] AC-02: `searchlens export` writes a new run directory whose `google.json` holds the totals rows,
+  every row of the two detail groupings for each day across all pages, `settled_through` set only from
+  what Google returned, `row_cap_reached` with the capped days, and the sitemaps list.
+- [ ] AC-03: With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range,
+  `finality: unknown` and `latest_date`. With `CRUX_API_KEY` set, `crux.json` holds the effective origin
+  and each view's metrics or `no_data`, with its collection period.
+- [ ] AC-04: A source without credentials is a `gap` with reason `not configured`. A source that fails is
+  a `gap` with one of the fixed reasons. The other sources still write, `run.json` lists every status, and
+  the exit code follows Design. A failed local write leaves no `run.json` and exits 1.
+- [ ] AC-05: `searchlens inspect` writes `inspect.json` with each URL's returned index status. After a
+  429, that URL and every later one is a `quota` gap, and the later ones are never requested.
 - [ ] AC-06: No file in a run directory, log line or error message contains the access token, refresh
-  token, client secret or an API key.
-- [ ] AC-07: Every request searchlens sends goes to one of the read endpoints in Design; no command sends
-  any other request.
-- [ ] AC-08: The CI workflow runs `go test ./...`, `go vet ./...`, `golangci-lint run` and
-  `govulncheck ./...` and passes, and the README explains creating the OAuth desktop client, the
-  environment variables and each command.
+  token, client secret or an API key, including when an API error or a request error contains them.
+- [ ] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
+  list, and a redirect is never followed.
+- [ ] AC-08: The checks in Design pass where the repository's visibility puts them, and the README
+  explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to
+  sign in again, the environment variables and each command.
 
 ## Test Plan
 
 | Criterion | Proof |
 | --- | --- |
-| AC-01 | `go test ./internal/google -run TestAuth`: an `httptest` fake authorization and token endpoint checks the scope list, the PKCE challenge and a mismatched `state` refusal, then the test stats the token file and directory modes. Once, by hand: the owner signs in against a real property and runs one export. |
-| AC-02 | `go test ./internal/google -run TestExport`: a fake Search Analytics server returns two full pages and an empty one per grouping, a `first_incomplete_date`, and one date with 50,000 rows; the test reads `google.json`. |
-| AC-03 | `go test ./internal/bing ./internal/crux`: fakes return rows inside and outside the range in Bing's `/Date(...)/` format, and CrUX responses for each form factor; the tests read the files. |
-| AC-04 | `go test ./internal/export -run TestGaps`: no Bing or CrUX key set, Google returns 403, then 503 four times; the test checks each gap file, `run.json` and the exit code. |
-| AC-05 | `go test ./internal/google -run TestInspect`: the fake returns a result for the first URL and 429 for the second. |
-| AC-06 | `go test ./internal/export -run TestNoSecrets`: a full run with fake secrets, including a failing request, then a search of every output file and the captured log and error text for each secret. |
-| AC-07 | `go test ./... -run TestReadOnly`: every fake server records each request, and the test checks the method and path of all of them against the read endpoint list. |
-| AC-08 | The CI run on the feature branch's last commit, and a reading of the README. |
+| AC-01 | `go test ./internal/google -run TestAuth`: an `httptest` fake token endpoint checks the scope list and the PKCE verifier, a mismatched `state` is refused, and the test stats the token file and directory modes. Two more cases start a new run with an expired access token: one refresh succeeds, one returns `invalid_grant`. Once, by hand: the owner signs in against a real property and runs one export. |
+| AC-02 | `go test ./internal/google -run TestExport`: the fake returns totals with and without `first_incomplete_date`, including one where it is the first requested day, an empty totals response, and trailing days missing without metadata; detail days with two full pages and an empty one, and one day with 50,000 rows. The test checks the exact exported keys, `settled_through` in each case, `row_cap_reached` and the sitemap entries. |
+| AC-03 | `go test ./internal/bing ./internal/crux`: Bing fakes return rows inside and outside the range in Bing's `/Date(...)/` format, newer rows outside the range, and a range with no matching rows. CrUX fakes cover a path-based URL-prefix property, an `--origin` with a path that is refused, a historical export range, and all-devices and phone data with a desktop 404. |
+| AC-04 | `go test ./internal/export -run TestGaps`: with CrUX configured and succeeding, separate cases where Google returns 403, returns 503 four times, and times out; a case with no credentials at all that exits 0; and a case whose output directory is read-only, which leaves no `run.json` and exits 1. |
+| AC-05 | `go test ./internal/google -run TestInspect`: three URLs; the fake returns a result for the first and 429 for the second, and records that the third is never requested. |
+| AC-06 | `go test ./internal/export -run TestNoSecrets`: a run with fake secrets where an API error body echoes the refresh token and a Bing request fails with a transport error carrying its keyed URL; the test searches every output file and the captured log and stderr for each secret. |
+| AC-07 | `go test ./... -run TestReadOnly`: every fake records each request through a transport that maps the real hosts to it, and the test checks method, scheme, host and path against the endpoint list for sign-in, refresh, export and inspect; a fake that answers with a redirect shows it is not followed. |
+| AC-08 | Public: the CI run on the feature branch's last commit. Private: `make verify` output at that commit and a commit that shows the hook running. Both: a reading of the README. |
 
 ## Tasks
 
@@ -213,16 +257,21 @@ None yet; written once the document is planned.
 
 ### Q2: Should the repository be public or private?
 
-**Recommendation:** A. CI stays on GitHub for free, and `go install` works without extra Go settings. The
-code holds no secrets.
+**Recommendation:** A. CI stays on GitHub for free, `go install` works without extra Go settings, and
+the local `make verify` and hook drop out of the design. The code holds no secrets.
 
 | Option | You get | It costs |
 | --- | --- | --- |
 | **A. Public** | Hosted CI, plain `go install`, an open tool like stackgraph | The code is visible to everyone |
-| **B. Private** | The code stays yours alone | CI runs locally through a `make verify` command and a pre-commit hook, and `go install` needs `GOPRIVATE` |
+| **B. Private** | The code stays yours alone | CI runs locally through `make verify` and a pre-commit hook, and `go install` needs `GOPRIVATE` |
 
 **Why this is yours:** visibility is an owner decision, and the repository was created private until you
 choose.
+
+## Deferred
+
+- D-01: A consistent snapshot of a day's detail rows when Google changes them between page requests.
+  From: R-1 F-04, stated limit. Verdict: pending.
 
 ## Review Log
 
@@ -331,6 +380,9 @@ PROPOSAL: Drop the volatile counts or date and pin the comparison, and keep the 
 - [Getting your performance data](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data): paging by 25,000 rows and the 50,000-row daily cap.
 - [Usage limits](https://developers.google.com/webmaster-tools/limits): URL Inspection allows 2,000 queries a day per site.
 - [URL Inspection: index.inspect](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect): request, response and scopes.
+- [Sitemaps: list](https://developers.google.com/webmaster-tools/v1/sitemaps/list): the sitemaps list endpoint.
+- [Using OAuth 2.0 to access Google APIs](https://developers.google.com/identity/protocols/oauth2): seven-day refresh tokens for an external consent screen in Testing.
+- [Using the CrUX API](https://developer.chrome.com/docs/crux/guides/crux-api): the 404 response, and more frequent not-found errors for narrower queries such as one form factor.
 - [Bing GetQueryStats](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getquerystats): JSON endpoint, API key and weekly updates.
 - [CrUX API](https://developer.chrome.com/docs/crux/api): API key, origin and URL records, form factors.
 - [burns-gsc](https://github.com/burnszilla/burns-gsc): the third-party tool this replaces.

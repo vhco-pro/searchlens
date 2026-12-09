@@ -1,6 +1,6 @@
 ---
 status: draft
-status_description: "Revised after spec review R-1; two owner questions open."
+status_description: "Revised after spec review R-1 and the owner's answers; awaiting acceptance."
 issue: null
 goal: "One command saves a site's Search Console, Bing Webmaster and CrUX data as dated read-only JSON files that say which days are final."
 covers:
@@ -10,9 +10,6 @@ covers:
   - .golangci.yml
   - go.mod
   - README.md
-  - AGENTS.md
-  - Makefile
-  - .githooks/
 ---
 
 # Plan: Search exports
@@ -48,8 +45,7 @@ sign-in after seven days; the README says how to avoid that and how to sign in a
 fakes only, so a live sign-in is a step you run once by hand. Rows that Google changes while a day is being
 paged can be missed or doubled; that is a stated limit.
 
-Two decisions are yours: whether it also runs as an MCP server, and whether the repository is public or
-private. Private means CI runs on your machine through `make verify` and a pre-commit hook.
+You chose a command only, with no MCP server, and a public repository, so CI runs on GitHub.
 
 Spec review R-1 returned 12 should-fix findings and a nit; all are applied in this revision. Nothing is
 built yet. Accepting this authorizes the implementation on a feature branch in this repository; pushing,
@@ -100,8 +96,8 @@ In scope:
 - Google Search Console reads: Search Analytics for search type `web`, the sitemaps list and URL
   Inspection.
 - Bing Webmaster query and page statistics, and CrUX origin metrics.
-- The checks below, run where the repository's visibility puts them, replacing the template's release
-  workflow, Dockerfile, GoReleaser and GitVersion files.
+- A GitHub CI workflow running the checks below, replacing the template's release workflow, Dockerfile,
+  GoReleaser and GitVersion files.
 - A README with setup and usage.
 
 Out of scope, by name: GA4; every write call, including sitemap submission, the Indexing API and Bing URL
@@ -187,11 +183,11 @@ logs or in error messages. Bing and CrUX keys travel in the request URL, and Go'
 that URL, so neither request URLs nor raw request errors are logged or saved; only the fixed reasons
 above are.
 
-**Checks.** Public repository: a GitHub workflow runs `go test ./...`, `go vet ./...`, `golangci-lint
-run` and `govulncheck ./...` on push and pull request. Private repository: `make verify` runs the same
-checks read-only, `.githooks/pre-commit` runs it with `git config core.hooksPath .githooks`, the workflow
-triggers only on `workflow_dispatch`, and AGENTS.md lists the command and the hook setup, as the pinned
-delivery convention requires.
+**Interface.** A command only, with no MCP server: agents run it and read the files, and #168 wants
+saved exports. Owner decision, 2026-12-09.
+
+**Checks.** The repository is public (owner decision, 2026-12-09), so a GitHub workflow runs `go test
+./...`, `go vet ./...`, `golangci-lint run` and `govulncheck ./...` on push and pull request.
 
 **Upgrade and rollback.** This is the first version. Later versions bump `schema_version` when a file's
 shape changes; a reader checks it.
@@ -221,7 +217,7 @@ the standard library for HTTP and JSON. No Google API client library.
   token, client secret or an API key, including when an API error or a request error contains them.
 - [ ] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
   list, and a redirect is never followed.
-- [ ] AC-08: The checks in Design pass where the repository's visibility puts them, and the README
+- [ ] AC-08: The CI workflow in Design runs and passes, and the README
   explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to
   sign in again, the environment variables and each command.
 
@@ -236,7 +232,7 @@ the standard library for HTTP and JSON. No Google API client library.
 | AC-05 | `go test ./internal/google -run TestInspect`: three URLs; the fake returns a result for the first and 429 for the second, and records that the third is never requested. |
 | AC-06 | `go test ./internal/export -run TestNoSecrets`: a run with fake secrets where an API error body echoes the refresh token and a Bing request fails with a transport error carrying its keyed URL; the test searches every output file and the captured log and stderr for each secret. |
 | AC-07 | `go test ./... -run TestReadOnly`: every fake records each request through a transport that maps the real hosts to it, and the test checks method, scheme, host and path against the endpoint list for sign-in, refresh, export and inspect; a fake that answers with a redirect shows it is not followed. |
-| AC-08 | Public: the CI run on the feature branch's last commit. Private: `make verify` output at that commit and a commit that shows the hook running. Both: a reading of the README. |
+| AC-08 | The CI run on the feature branch's last commit, and a reading of the README. |
 
 ## Tasks
 
@@ -244,29 +240,7 @@ None yet; written once the document is planned.
 
 ## Open Questions
 
-### Q1: Should searchlens also run as an MCP server?
-
-**Recommendation:** A. Agents already run commands and read files, and #168 wants saved exports.
-
-| Option | You get | It costs |
-| --- | --- | --- |
-| **A. Command only** | One way in; exports stay the record | An agent runs the command and reads the JSON |
-| **B. Command plus `searchlens mcp`** | Agents can query live through tools | The MCP SDK dependency and a second interface to test |
-
-**Why this is yours:** burns-gsc is an MCP server, and you asked for something that does the same.
-
-### Q2: Should the repository be public or private?
-
-**Recommendation:** A. CI stays on GitHub for free, `go install` works without extra Go settings, and
-the local `make verify` and hook drop out of the design. The code holds no secrets.
-
-| Option | You get | It costs |
-| --- | --- | --- |
-| **A. Public** | Hosted CI, plain `go install`, an open tool like stackgraph | The code is visible to everyone |
-| **B. Private** | The code stays yours alone | CI runs locally through `make verify` and a pre-commit hook, and `go install` needs `GOPRIVATE` |
-
-**Why this is yours:** visibility is an owner decision, and the repository was created private until you
-choose.
+None.
 
 ## Deferred
 

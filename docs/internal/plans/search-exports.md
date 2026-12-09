@@ -203,21 +203,27 @@ the standard library for HTTP and JSON. No Google API client library.
   scope, uses PKCE and a checked `state`, and saves the token with mode 0600 in a 0700 directory. A later
   run refreshes an expired access token, and a refresh answered with `invalid_grant` gives the `sign-in
   expired` gap and tells the user to sign in again.
-- [ ] AC-02: `searchlens export` writes a new run directory whose `google.json` holds the totals rows,
+- [x] AC-02: `searchlens export` writes a new run directory whose `google.json` holds the totals rows,
   every row of the two detail groupings for each day across all pages, `settled_through` set only from
   what Google returned, `row_cap_reached` with the capped days, and the sitemaps list.
-- [ ] AC-03: With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range,
+      Evidence: `go test -count=1 -v ./internal/google -run TestExport`, `357064a`, 5 subtests pass: `settled_through` from `first_incomplete_date`, the first requested day incomplete, no rows (`null`) and trailing days missing without metadata; exact keys, paging over full and empty pages, `row_cap_reached` and sitemaps. Fakes only; no real property was queried.
+- [x] AC-03: With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range,
   `finality: unknown` and `latest_date`. With `CRUX_API_KEY` set, `crux.json` holds the effective origin
   and each view's metrics or `no_data`, with its collection period.
-- [ ] AC-04: A source without credentials is a `gap` with reason `not configured`. A source that fails is
+      Evidence: `go test -count=1 -v ./internal/bing ./internal/crux`, `357064a`, TestBing, TestSiteURL, TestOrigin and TestCrUX pass: in-range `/Date(...)/` rows kept, newer rows ignored for `latest_date`, an empty range, a path-based property's origin, a refused `--origin` path, and ALL and PHONE data with DESKTOP `no_data`. Fakes only.
+- [x] AC-04: A source without credentials is a `gap` with reason `not configured`. A source that fails is
   a `gap` with one of the fixed reasons. The other sources still write, `run.json` lists every status, and
   the exit code follows Design. A failed local write leaves no `run.json` and exits 1.
-- [ ] AC-05: `searchlens inspect` writes `inspect.json` with each URL's returned index status. After a
+      Evidence: `go test -count=1 -v ./internal/export -run TestGaps`, `357064a`, pass: 403, four 503s and a timeout each give a Google gap with its reason while CrUX writes `ok` and `run.json` lists all three, exit 1; no credentials exit 0; a read-only output directory exits 1 with no `run.json`.
+- [x] AC-05: `searchlens inspect` writes `inspect.json` with each URL's returned index status. After a
   429, that URL and every later one is a `quota` gap, and the later ones are never requested.
-- [ ] AC-06: No file in a run directory, log line or error message contains the access token, refresh
+      Evidence: `go test -count=1 -v ./internal/google -run TestInspect`, `357064a`, pass: the first URL keeps its index status, the second and third are `quota` gaps and the third is never requested; `inspect` wiring checked by hand with the built binary (no sign-in, `inspect.json` written). Fakes only.
+- [x] AC-06: No file in a run directory, log line or error message contains the access token, refresh
   token, client secret or an API key, including when an API error or a request error contains them.
-- [ ] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
+      Evidence: `go test -count=1 -v ./internal/export -run TestNoSecrets`, `357064a`, pass: API error bodies echoing all five fake secrets and a Bing transport error carrying its keyed URL leave none of them in the 8 output files or the run log; the command's stderr is that log, plus local-failure messages that hold only paths.
+- [x] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
   list, and a redirect is never followed.
+      Evidence: `go test -count=1 -v ./... -run TestReadOnly`, `357064a`, pass: sign-in, refresh, export and inspect send only requests in the Design endpoint list and exercise each one; a 302 is not followed. A mutation that let redirects through made the test fail.
 - [ ] AC-08: The CI workflow in Design runs and passes, and the README
   explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to
   sign in again, the environment variables and each command.

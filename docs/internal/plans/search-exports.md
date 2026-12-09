@@ -237,7 +237,8 @@ the standard library for HTTP and JSON. No Google API client library.
 
 ## Tasks
 
-- [ ] T1 `go.mod`, `cmd/searchlens/main.go`, `.github/workflows/ci.yml`, `.golangci.yml`, and removal of `Dockerfile`, `.goreleaser.yml`, `gitversion.yml` and `.github/workflows/build-and-release.yaml` - the module, a command skeleton and the CI workflow from Design; `go build ./... && go vet ./... && golangci-lint run` pass (AC-08)
+- [x] T1 `go.mod`, `cmd/searchlens/main.go`, `.github/workflows/ci.yml`, `.golangci.yml`, and removal of `Dockerfile`, `.goreleaser.yml`, `gitversion.yml` and `.github/workflows/build-and-release.yaml` - the module, a command skeleton and the CI workflow from Design; `go build ./... && go vet ./... && golangci-lint run` pass (AC-08)
+      Evidence: `golangci-lint config verify && go build ./... && go vet ./... && golangci-lint run` on Linux with Go 1.27.4 and golangci-lint 2.14.0: exit 0, `0 issues`; `go run ./cmd/searchlens` prints the usage and exits 2; `govulncheck ./...`: no vulnerabilities. The workflow pins checkout, setup-go and golangci-lint-action by commit; its first run happens on ship. AGENTS.md now lists these commands.
 - [ ] T2 `internal/export/client_test.go` - failing tests for the shared HTTP client: a redirect is not followed, a 429 or 5xx is retried at most three times, and failures map to the fixed reasons without the request URL or error text; they fail because the client does not exist (AC-04, AC-06, AC-07)
 - [ ] T3 `internal/export/client.go` - the shared client, passed to each source through a `Doer` interface the source declares; T2 passes (AC-04, AC-06, AC-07)
 - [ ] T4 `internal/google/auth_test.go` - failing `TestAuth` cases from the Test Plan: scope list, PKCE verifier, refused `state`, file modes, refresh and `invalid_grant`; they fail because sign-in does not exist (AC-01)

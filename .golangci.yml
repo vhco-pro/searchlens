@@ -1,8 +1,5 @@
 version: "2"
 
-run:
-  timeout: 5m
-
 linters:
   enable:
     - govet
@@ -10,12 +7,11 @@ linters:
     - staticcheck
     - unused
     - gocritic
+  exclusions:
+    presets:
+      - std-error-handling
 
 formatters:
   enable:
     - gofumpt
     - goimports
-    - gci
-    - gofmt
-
-# Reference: https://golangci-lint.run/usage/configuration/

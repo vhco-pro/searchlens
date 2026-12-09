@@ -210,7 +210,7 @@ the standard library for HTTP and JSON. No Google API client library.
 - [x] AC-03: With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range,
   `finality: unknown` and `latest_date`. With `CRUX_API_KEY` set, `crux.json` holds the effective origin
   and each view's metrics or `no_data`, with its collection period.
-      Evidence: `go test -count=1 -v ./internal/bing ./internal/crux`, `357064a`, TestBing, TestSiteURL, TestOrigin and TestCrUX pass: in-range `/Date(...)/` rows kept, newer rows ignored for `latest_date`, an empty range, a path-based property's origin, a refused `--origin` path, and ALL and PHONE data with DESKTOP `no_data`. Fakes only.
+      Evidence: `go test -count=1 -v ./internal/bing ./internal/crux`, `ca7ccdc`, TestBing, TestSiteURL, TestOrigin and TestCrUX pass: in-range `/Date(...)/` rows kept, newer rows ignored for `latest_date`, an empty range, a path-based property's origin, a refused `--origin` path, ALL and PHONE data with DESKTOP `no_data`, and ALL data kept with PHONE an `http 503` gap and DESKTOP still requested. Fakes only.
 - [x] AC-04: A source without credentials is a `gap` with reason `not configured`. A source that fails is
   a `gap` with one of the fixed reasons. The other sources still write, `run.json` lists every status, and
   the exit code follows Design. A failed local write leaves no `run.json` and exits 1.

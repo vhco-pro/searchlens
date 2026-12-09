@@ -84,7 +84,7 @@ It writes:
   and does not say which days are final) and `latest_date`.
 - `crux.json`: the origin's all-devices, phone and desktop views. CrUX always covers its own last 28 days,
   recorded per view as `collectionPeriod`, whatever `--from` and `--to` say. A view without data is
-  `no_data`.
+  `no_data`, and a view that fails is a gap with its reason.
 - `run.json`: each source's status and reason.
 
 A 429 or 5xx is retried up to three times. The exit code is 0 when every source is `ok`, `not configured`

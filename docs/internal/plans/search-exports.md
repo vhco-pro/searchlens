@@ -241,7 +241,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `golangci-lint config verify && go build ./... && go vet ./... && golangci-lint run` on Linux with Go 1.27.4 and golangci-lint 2.14.0: exit 0, `0 issues`; `go run ./cmd/searchlens` prints the usage and exits 2; `govulncheck ./...`: no vulnerabilities. The workflow pins checkout, setup-go and golangci-lint-action by commit; its first run happens on ship. AGENTS.md now lists these commands.
 - [x] T2 `internal/export/client_test.go` - failing tests for the shared HTTP client: a redirect is not followed, a 429 or 5xx is retried at most three times, and failures map to the fixed reasons without the request URL or error text; they fail because the client does not exist (AC-04, AC-06, AC-07)
       Evidence: `go test -count=1 ./internal/export` before the client existed: build failure, `undefined: Client`, `undefined: NewClient`, `undefined: Reason`.
-- [ ] T3 `internal/export/client.go` - the shared client, passed to each source through a `Doer` interface the source declares; T2 passes (AC-04, AC-06, AC-07)
+- [x] T3 `internal/export/client.go` - the shared client, passed to each source through a `Doer` interface the source declares; T2 passes (AC-04, AC-06, AC-07)
+      Evidence: `go test -count=1 -v ./internal/export`: the 5 T2 tests pass (redirect, retries with 5 cases, no retries, errors hiding the URL, fixed reasons); `go vet ./...` and `golangci-lint run`: 0 issues.
 - [ ] T4 `internal/google/auth_test.go` - failing `TestAuth` cases from the Test Plan: scope list, PKCE verifier, refused `state`, file modes, refresh and `invalid_grant`; they fail because sign-in does not exist (AC-01)
 - [ ] T5 `internal/google/auth.go`, `cmd/searchlens/main.go` - `auth google`, token storage and refresh; T4 passes (AC-01)
 - [ ] T6 `internal/google/export_test.go` - failing `TestExport` cases from the Test Plan; they fail because the export does not exist (AC-02)

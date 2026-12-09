@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -106,6 +107,12 @@ func tokenErr(err error) error {
 		if re.Response != nil {
 			return &export.StatusError{Code: re.Response.StatusCode}
 		}
+	}
+	// oauth2 flattens a body read error with %v, so a timeout there survives only in the text the
+	// standard library gives it.
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() || strings.Contains(err.Error(), "Client.Timeout") {
+		return context.DeadlineExceeded
 	}
 	return errors.New("token request failed")
 }

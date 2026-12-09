@@ -247,7 +247,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./internal/google` before sign-in existed: build failure, `undefined: Store`, `undefined: Login`. `fake_test.go` adds the fake that maps every Google host to one `httptest` server and records each request.
 - [x] T5 `internal/google/auth.go`, `cmd/searchlens/main.go` - `auth google`, token storage and refresh; T4 passes (AC-01)
       Evidence: `go test -count=1 -v -run TestAuth ./internal/google`: 6 pass (sign-in with scope, PKCE and state checks and modes 0700/0600, an existing 0755 directory tightened, a forged state refused with no exchange and no file, refresh saving the new token, `invalid_grant` giving `sign-in expired` without the refresh token in the error text, no file giving not configured); `go vet ./...`, `golangci-lint run`: 0 issues; `govulncheck ./...`: none. Adds `golang.org/x/oauth2` v0.38.0 and `internal/export/file.go` (atomic writes, local-failure marking) that the token file and later the run files share. The browser sign-in against Google stays for the owner's manual check.
-- [ ] T6 `internal/google/export_test.go` - failing `TestExport` cases from the Test Plan; they fail because the export does not exist (AC-02)
+- [x] T6 `internal/google/export_test.go` - failing `TestExport` cases from the Test Plan; they fail because the export does not exist (AC-02)
+      Evidence: `go test -count=1 ./internal/google` before the export existed: build failure, `undefined: API`.
 - [ ] T7 `internal/google/export.go` - totals, per-day detail paging, `settled_through`, `row_cap_reached` and sitemaps; T6 passes (AC-02)
 - [ ] T8 `internal/google/inspect_test.go` - failing `TestInspect` with three URLs and a 429 on the second; it fails because inspect does not exist (AC-05)
 - [ ] T9 `internal/google/inspect.go` - URL Inspection that stops at a 429; T8 passes (AC-05)

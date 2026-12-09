@@ -1,0 +1,8 @@
+# Credentials and local data
+client_secret*.json
+*.token.json
+.env
+exports/
+# Build output
+/searchlens
+/dist/

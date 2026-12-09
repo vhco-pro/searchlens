@@ -170,7 +170,7 @@ func (l Login) Run(ctx context.Context) error {
 			http.Error(w, "No code in the redirect.", http.StatusBadRequest)
 			finish(result{err: errors.New("the redirect held no code")})
 		default:
-			_, _ = io.WriteString(w, "searchlens is signed in. You can close this tab.\n")
+			_, _ = io.WriteString(w, "searchlens received Google's answer. Return to the terminal to see whether sign-in finished.\n")
 			finish(result{code: q.Get("code")})
 		}
 	})}

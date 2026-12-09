@@ -52,15 +52,18 @@ func Origin(site, override string) (string, error) {
 
 type view struct {
 	Status           string          `json:"status"`
+	Reason           string          `json:"reason,omitempty"`
 	Metrics          json.RawMessage `json:"metrics,omitempty"`
 	CollectionPeriod json.RawMessage `json:"collectionPeriod,omitempty"`
 }
 
 // Export queries the origin for all devices, PHONE and DESKTOP. A view CrUX answers with 404 is
-// no_data; when all three are, the error is export.ErrNoCrUXData. Any other failure fails the source.
+// no_data, and a view that fails otherwise is a gap with its reason. The source is ok when any view
+// has data; otherwise the error is the first failure, or export.ErrNoCrUXData when every view is 404.
 func (a *API) Export(ctx context.Context, origin string) (map[string]any, error) {
 	views := map[string]view{}
 	data := false
+	var first error
 	for _, ff := range []string{"ALL", "PHONE", "DESKTOP"} {
 		body := map[string]string{"origin": origin}
 		if ff != "ALL" {
@@ -78,21 +81,18 @@ func (a *API) Export(ctx context.Context, origin string) (map[string]any, error)
 			views[ff] = view{Status: "no_data"}
 			continue
 		}
+		var v view
+		if err == nil {
+			v, err = decode(resp)
+		}
 		if err != nil {
-			return nil, err
+			views[ff] = view{Status: "gap", Reason: export.Reason(err)}
+			if first == nil {
+				first = err
+			}
+			continue
 		}
-		var reply struct {
-			Record struct {
-				Metrics          json.RawMessage `json:"metrics"`
-				CollectionPeriod json.RawMessage `json:"collectionPeriod"`
-			} `json:"record"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&reply)
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("reading the CrUX response: %w", err)
-		}
-		views[ff] = view{Status: "ok", Metrics: reply.Record.Metrics, CollectionPeriod: reply.Record.CollectionPeriod}
+		views[ff] = v
 		data = true
 	}
 	fields := map[string]any{
@@ -100,8 +100,26 @@ func (a *API) Export(ctx context.Context, origin string) (map[string]any, error)
 		"views":  views,
 		"note":   "Each view covers CrUX's own last 28 days, given by its collectionPeriod, not the requested range.",
 	}
-	if !data {
+	switch {
+	case data:
+		return fields, nil
+	case first != nil:
+		return fields, first
+	default:
 		return fields, export.ErrNoCrUXData
 	}
-	return fields, nil
+}
+
+func decode(resp *http.Response) (view, error) {
+	defer resp.Body.Close()
+	var reply struct {
+		Record struct {
+			Metrics          json.RawMessage `json:"metrics"`
+			CollectionPeriod json.RawMessage `json:"collectionPeriod"`
+		} `json:"record"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+		return view{}, fmt.Errorf("reading the CrUX response: %w", err)
+	}
+	return view{Status: "ok", Metrics: reply.Record.Metrics, CollectionPeriod: reply.Record.CollectionPeriod}, nil
 }

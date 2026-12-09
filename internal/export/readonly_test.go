@@ -175,8 +175,8 @@ func TestReadOnly(t *testing.T) {
 				t.Errorf("request outside the endpoint list: %s", s)
 			}
 		}
-		if n := len(rec.requests()); n != 1 {
-			t.Errorf("%d requests, want 1 (the redirect was followed or the call retried)", n)
+		if n := len(rec.requests()); n != 3 {
+			t.Errorf("%d requests, want 3, one per CrUX view (a redirect was followed or a call retried)", n)
 		}
 	})
 }

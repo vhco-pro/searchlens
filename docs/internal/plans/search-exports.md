@@ -291,6 +291,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./internal/export -run TestReasonBodyTimeout`: fails with `reason "network", want timeout` after the server sends a 200 and `{"rows":[`, then stalls past the 50 ms client timeout.
 - [x] T21 `internal/export/client.go` - `Reason` gives `timeout` for any wrapped error that reports a timeout; T20 passes and `go test ./...` passes (AC-04)
       Evidence: `go test -count=1 ./...`: pass, including `TestReasonBodyTimeout` (a stalled body now gives `timeout`) and `TestClientErrorsHideURL` (a refused connection still gives `network`). `go vet ./...`, `golangci-lint run`: 0 issues.
+- [ ] T22 `internal/google/auth_test.go` - a failing `TestAuth` case where the token endpoint answers a refresh with a 200 and part of the body, then stalls past the client timeout; the gap reason is `network` instead of `timeout`; `go test ./internal/google -run TestAuth` fails (AC-04)
+- [ ] T23 `internal/google/auth.go` - `tokenErr` keeps a timeout as a timeout, without the raw error text; T22 passes and `go test ./...` passes (AC-04)
 
 ## Open Questions
 

@@ -1,7 +1,8 @@
 ---
-status: planned
-status_description: "Accepted by the owner at cbc2eec after spec review R-1; tasks and implementation next."
+status: in-progress
+status_description: "Implementing on feat/search-exports."
 issue: null
+branch: feat/search-exports
 goal: "One command saves a site's Search Console, Bing Webmaster and CrUX data as dated read-only JSON files that say which days are final."
 covers:
   - cmd/

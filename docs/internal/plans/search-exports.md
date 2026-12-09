@@ -204,6 +204,7 @@ the standard library for HTTP and JSON. No Google API client library.
   run refreshes an expired access token, and a refresh answered with `invalid_grant` gives the `sign-in
   expired` gap and tells the user to sign in again.
       Evidence: R-2 at `118d213`: not verified. The tests pass; the live sign-in and export against a real property were not run.
+      Evidence: R-3 at `7cd5252`: not verified. Only local fakes were run; the live sign-in stays with the owner.
       Residual: https://github.com/vhco-pro/searchlens/issues/1
 - [x] AC-02: `searchlens export` writes a new run directory whose `google.json` holds the totals rows,
   every row of the two detail groupings for each day across all pages, `settled_through` set only from
@@ -226,11 +227,12 @@ the standard library for HTTP and JSON. No Google API client library.
 - [x] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
   list, and a redirect is never followed.
       Evidence: `go test -count=1 -v ./... -run TestReadOnly`, `357064a`, pass: sign-in, refresh, export and inspect send only requests in the Design endpoint list and exercise each one; a 302 is not followed. A mutation that let redirects through made the test fail.
-- [x] AC-08: The CI workflow in Design runs and passes, and the README
+- [ ] AC-08: The CI workflow in Design runs and passes, and the README
   explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to
   sign in again, the environment variables and each command.
       Evidence: R-2 at `118d213`: not verified. The README covers each item; no hosted CI run was observed before the push.
       Evidence: GitHub Actions CI runs 48412865230 (push) and 48412870990 (pull_request) at `d875626`: job `check` succeeded on both. The README covers the OAuth desktop client, the seven-day Testing expiry and signing in again, the environment variables and each command.
+      Evidence: R-3 at `7cd5252`: not verified. CI passed at `d875626`, but no hosted run existed for the reviewed commit.
 
 ## Test Plan
 
@@ -302,6 +304,7 @@ None.
 | 2026-12-09 | R-1 | spec | `f6580d6` | gpt-6.2-sol | procedural | 12 should-fix, 1 nit; advisory |
 | 2026-12-09 | R-1 | spec | `cbc2eec` | n/a | n/a | accepted by owner |
 | 2026-12-09 | R-2 | implementation | `118d213` | unknown | procedural | AC-02 to AC-07 met; AC-01 and AC-08 not verified; no findings. Requested gpt-6.2-sol; identity not attested, accepted by owner |
+| 2026-12-09 | R-3 | implementation | `7cd5252` | unknown | procedural | AC-02 to AC-07 met; AC-01 and AC-08 not verified; 1 should-fix. Requested gpt-6.2-sol; identity not attested |
 
 ### R-1
 
@@ -433,6 +436,49 @@ EVIDENCE: `go test -count=1 -v ./...` at TARGET passed `TestReadOnly` and `TestC
 CRITERION: AC-08 The CI workflow in Design runs and passes, and the README explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to sign in again, the environment variables and each command.
 VERDICT: not verified
 EVIDENCE: At TARGET, I read the README and verified all listed instructions. `actionlint -no-color .github/workflows/ci.yml`, `go vet ./...`, `go test -count=1 -v ./...`, and `golangci-lint run` passed locally. No local vulnerability database was available, and the no-remote restriction prevented observing a hosted CI run for this commit.
+
+### R-3
+
+TARGET: 7cd5252c58cfaf801e866497cc9c73aa3f4b8988
+
+CRITERION: AC-01 `searchlens auth google --client <file>` asks Google only for the `webmasters.readonly` scope, uses PKCE and a checked `state`, and saves the token with mode 0600 in a 0700 directory. A later run refreshes an expired access token, and a refresh answered with `invalid_grant` gives the `sign-in expired` gap and tells the user to sign in again.
+VERDICT: not verified
+EVIDENCE: `go test -count=1 -v ./...` at TARGET passed `TestAuth` and `TestNoSecrets`, covering scope, PKCE, state rejection, permissions, refresh, and the expired-sign-in gap and hint. The Test Plan also calls for the owner to sign in and export against a real property. I ran only local fakes.
+
+CRITERION: AC-02 `searchlens export` writes a new run directory whose `google.json` holds the totals rows, every row of the two detail groupings for each day across all pages, `settled_through` set only from what Google returned, `row_cap_reached` with the capped days, and the sitemaps list.
+VERDICT: met
+EVIDENCE: At TARGET, `TestExport` passed all finality cases. An independent CLI test with a fake transport verified the new run directory and checked the `google.json` totals, all 50,006 detail rows across both groupings and days, finality, the capped day, and sitemaps. No live Google requests were sent.
+
+CRITERION: AC-03 With `BING_API_KEY` set, `bing.json` holds the query and page statistics inside the range, `finality: unknown` and `latest_date`. With `CRUX_API_KEY` set, `crux.json` holds the effective origin and each view's metrics or `no_data`, with its collection period.
+VERDICT: met
+EVIDENCE: At TARGET, the Bing and CrUX package tests passed. An independent CLI test with a fake transport verified that `bing.json` kept only the in-range query and page rows and recorded unknown finality and the latest retained date. `crux.json` kept the derived origin, both successful views with their upstream collection periods, and a desktop `no_data` view.
+
+CRITERION: AC-04 A source without credentials is a `gap` with reason `not configured`. A source that fails is a `gap` with one of the fixed reasons. The other sources still write, `run.json` lists every status, and the exit code follows Design. A failed local write leaves no `run.json` and exits 1.
+VERDICT: met
+EVIDENCE: At TARGET, `TestGaps` passed the missing-credentials, 403, exhausted 503 retries, timeout, manifest, and exit-code checks. An independent CLI test with fake upstream failures confirmed that CrUX still wrote and the manifest listed all three sources. Blocking replacement of `google.json` after creating the run directory returned 1 and left no `run.json`.
+
+CRITERION: AC-05 `searchlens inspect` writes `inspect.json` with each URL's returned index status. After a 429, that URL and every later one is a `quota` gap, and the later ones are never requested.
+VERDICT: met
+EVIDENCE: At TARGET, `TestInspect` passed. An independent CLI test with three URLs and a fake transport observed exactly two requests. The resulting `inspect.json` preserved the first index status and recorded `quota` gaps for the second and third URLs.
+
+CRITERION: AC-06 No file in a run directory, log line or error message contains the access token, refresh token, client secret or an API key, including when an API error or a request error contains them.
+VERDICT: met
+EVIDENCE: At TARGET, `TestNoSecrets` and the consent-error case in `TestAuth` passed. The checks found no fake credentials in the eight output files, run log, or consent error after upstream errors echoed credentials and a Bing transport error contained its keyed URL. An independent CLI test also checked the files and stderr with fake credentials.
+
+CRITERION: AC-07 Every request searchlens sends matches a method, scheme, host and path in the Design endpoint list, and a redirect is never followed.
+VERDICT: met
+EVIDENCE: At TARGET, `TestReadOnly` observed every listed endpoint across sign-in, refresh, export and inspect, with no request outside the list. `TestClientRedirectNotFollowed` and an independent CLI test confirmed that 302 responses did not send a request to the redirect destination. All requests used fakes.
+
+CRITERION: AC-08 The CI workflow in Design runs and passes, and the README explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to sign in again, the environment variables and each command.
+VERDICT: not verified
+EVIDENCE: At TARGET, `README.md:19-101` covers every required instruction; `go test`, `go vet`, and `golangci-lint run` passed locally. `gh run view` confirmed all four checks passed on push run 48412865230 and pull request run 48412870990 at `d875626`, the last pushed tip. Only the feature plan differs, but `gh run list --commit` returned no hosted run for TARGET, as required by the Test Plan's tip check.
+
+FINDING: F-01
+KIND: factual
+SEVERITY: should-fix
+WHERE: `internal/export/client.go:39-59`; `internal/google/export.go:59-66`
+EVIDENCE: An independent test at TARGET flushed HTTP 200 headers and a partial Search Analytics response, then stalled. The body read returned an error whose `Timeout()` was true, but the gap reason was `network`. The existing timeout case stalls before headers arrive.
+PROPOSAL: Classify wrapped response-body deadline errors as `timeout` without exposing raw error text. Add a test that stalls after flushing the headers.
 
 ## Sources
 

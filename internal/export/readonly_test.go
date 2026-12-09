@@ -129,7 +129,7 @@ func TestReadOnly(t *testing.T) {
 
 		ic := export.NewClient(rec)
 		ic.Retries = 0
-		ts, err := store.TokenSource(ctx, ic.HTTP)
+		ts, err := store.TokenSource(ctx, ic)
 		if err != nil {
 			t.Fatal(err)
 		}

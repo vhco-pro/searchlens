@@ -87,6 +87,15 @@ func readClient(path string) (*oauth2.Config, error) {
 	}, nil
 }
 
+// transient reports whether the token endpoint answered with a 429 or 5xx.
+func transient(err error) bool {
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) || re.Response == nil {
+		return false
+	}
+	return re.Response.StatusCode == http.StatusTooManyRequests || re.Response.StatusCode >= 500
+}
+
 // tokenErr turns a token endpoint error into one that carries no response body.
 func tokenErr(err error) error {
 	var re *oauth2.RetrieveError
@@ -112,7 +121,11 @@ type Login struct {
 
 // Run completes one sign-in and saves the token.
 func (l Login) Run(ctx context.Context) error {
-	cfg, err := readClient(l.ClientFile)
+	clientFile, err := filepath.Abs(l.ClientFile)
+	if err != nil {
+		return fmt.Errorf("finding the OAuth client file: %w", err)
+	}
+	cfg, err := readClient(clientFile)
 	if err != nil {
 		return err
 	}
@@ -152,7 +165,7 @@ func (l Login) Run(ctx context.Context) error {
 			finish(result{err: errors.New("the sign-in state did not match; start again")})
 		case q.Get("error") != "":
 			http.Error(w, "Google did not grant access.", http.StatusBadRequest)
-			finish(result{err: fmt.Errorf("access not granted: %s", q.Get("error"))})
+			finish(result{err: errors.New("access was not granted; start again")})
 		case q.Get("code") == "":
 			http.Error(w, "No code in the redirect.", http.StatusBadRequest)
 			finish(result{err: errors.New("the redirect held no code")})
@@ -190,42 +203,54 @@ func (l Login) Run(ctx context.Context) error {
 	if tok.RefreshToken == "" {
 		return errors.New("no refresh token was returned; sign in again")
 	}
-	return l.Store.save(tokenFile{ClientFile: l.ClientFile, Token: *tok})
+	return l.Store.save(tokenFile{ClientFile: clientFile, Token: *tok})
 }
 
 // TokenSource returns the saved sign-in, refreshing it when it expires and saving each new token.
-// Its errors carry no token endpoint text; a refused refresh token is export.ErrSignInExpired.
-func (s Store) TokenSource(ctx context.Context, hc *http.Client) (oauth2.TokenSource, error) {
+// A refresh answered with a 429 or 5xx is retried with c's policy. Its errors carry no token endpoint
+// text; a refused refresh token is export.ErrSignInExpired. A missing or unreadable token file, or
+// client file, is ErrNotConfigured: signing in again fixes it.
+func (s Store) TokenSource(ctx context.Context, c *export.Client) (oauth2.TokenSource, error) {
 	raw, err := os.ReadFile(s.TokenPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotConfigured
 	}
 	if err != nil {
-		return nil, export.Local(fmt.Errorf("reading the Google token: %w", err))
+		return nil, fmt.Errorf("%w: reading the Google token: %v", ErrNotConfigured, err)
 	}
 	var f tokenFile
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, export.Local(fmt.Errorf("%s is not a searchlens token file", s.TokenPath()))
+		return nil, fmt.Errorf("%w: %s is not a searchlens token file", ErrNotConfigured, s.TokenPath())
 	}
 	cfg, err := readClient(f.ClientFile)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotConfigured, err)
 	}
-	ctx = context.WithValue(ctx, oauth2.HTTPClient, hc)
-	return &savingSource{store: s, file: f, base: cfg.TokenSource(ctx, &f.Token)}, nil
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.HTTP)
+	return &savingSource{ctx: ctx, client: c, store: s, file: f, base: cfg.TokenSource(ctx, &f.Token)}, nil
 }
 
 type savingSource struct {
-	mu    sync.Mutex
-	store Store
-	file  tokenFile
-	base  oauth2.TokenSource
+	mu     sync.Mutex
+	ctx    context.Context
+	client *export.Client
+	store  Store
+	file   tokenFile
+	base   oauth2.TokenSource
 }
 
 func (s *savingSource) Token() (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, err := s.base.Token()
+	for attempt := 0; err != nil && attempt < s.client.Retries && transient(err); attempt++ {
+		select {
+		case <-s.ctx.Done():
+			return nil, tokenErr(err)
+		case <-time.After(s.client.Backoff(attempt)):
+		}
+		t, err = s.base.Token()
+	}
 	if err != nil {
 		return nil, tokenErr(err)
 	}

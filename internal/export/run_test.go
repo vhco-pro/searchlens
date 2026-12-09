@@ -89,7 +89,7 @@ func sources(cfg config) []export.Source {
 			if cfg.store == nil {
 				return nil, export.ErrNotConfigured
 			}
-			ts, err := cfg.store.TokenSource(ctx, cfg.client.HTTP)
+			ts, err := cfg.store.TokenSource(ctx, cfg.client)
 			if err != nil {
 				return nil, err
 			}

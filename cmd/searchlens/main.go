@@ -83,7 +83,7 @@ func googleAPI(ctx context.Context, c *export.Client) (*google.API, error) {
 	if err != nil {
 		return nil, export.ErrNotConfigured
 	}
-	ts, err := store.TokenSource(ctx, c.HTTP)
+	ts, err := store.TokenSource(ctx, c)
 	if err != nil {
 		return nil, err
 	}

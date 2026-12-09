@@ -47,6 +47,7 @@ type tokenEndpoint struct {
 	refreshCode  int
 	refreshReply string
 	refreshes    int
+	failFirst    int // answer this many refreshes with 503 first
 }
 
 func (e *tokenEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +68,10 @@ func (e *tokenEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"access_token":"AT-1","refresh_token":"RT-1","expires_in":3600,"token_type":"Bearer"}`)
 	case "refresh_token":
 		e.refreshes++
+		if e.refreshes <= e.failFirst {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		if r.Form.Get("refresh_token") != "RT-1" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -196,7 +201,7 @@ func TestAuth(t *testing.T) {
 		ep := &tokenEndpoint{refreshCode: 200, refreshReply: `{"access_token":"AT-2","expires_in":3600,"token_type":"Bearer"}`}
 		fake := newFakeGoogle(t, ep)
 		store := expired(t, writeClient(t))
-		ts, err := store.TokenSource(context.Background(), fake.client().HTTP)
+		ts, err := store.TokenSource(context.Background(), fake.client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,11 +225,25 @@ func TestAuth(t *testing.T) {
 		}
 	})
 
+	t.Run("a refresh answered 503 is retried", func(t *testing.T) {
+		ep := &tokenEndpoint{failFirst: 1, refreshCode: 200, refreshReply: `{"access_token":"AT-2","expires_in":3600,"token_type":"Bearer"}`}
+		fake := newFakeGoogle(t, ep)
+		store := expired(t, writeClient(t))
+		ts, err := store.TokenSource(context.Background(), fake.client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, err := ts.Token()
+		if err != nil || tok.AccessToken != "AT-2" || ep.refreshes != 2 {
+			t.Fatalf("token %v, err %v after %d refreshes; want AT-2 after 2", tok, err, ep.refreshes)
+		}
+	})
+
 	t.Run("invalid_grant means sign-in expired", func(t *testing.T) {
 		ep := &tokenEndpoint{refreshCode: 400, refreshReply: `{"error":"invalid_grant","error_description":"Token has been expired or revoked. RT-1"}`}
 		fake := newFakeGoogle(t, ep)
 		store := expired(t, writeClient(t))
-		ts, err := store.TokenSource(context.Background(), fake.client().HTTP)
+		ts, err := store.TokenSource(context.Background(), fake.client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -237,9 +256,80 @@ func TestAuth(t *testing.T) {
 		}
 	})
 
+	t.Run("a relative client path still refreshes from another directory", func(t *testing.T) {
+		ep := &tokenEndpoint{refreshCode: 200, refreshReply: `{"access_token":"AT-2","expires_in":3600,"token_type":"Bearer"}`}
+		fake := newFakeGoogle(t, ep)
+		t.Chdir(filepath.Dir(writeClient(t)))
+		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
+		l := Login{ClientFile: "client_secret.json", Store: store, HTTP: fake.client().HTTP, Open: browser(t, ep, false), Out: io.Discard}
+		if err := l.Run(context.Background()); err != nil {
+			t.Fatalf("login: %v", err)
+		}
+		var f tokenFile
+		raw, _ := os.ReadFile(store.TokenPath())
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatal(err)
+		}
+		f.Token.Expiry = time.Now().Add(-time.Hour)
+		if err := store.save(f); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
+		ts, err := store.TokenSource(context.Background(), fake.client())
+		if err != nil {
+			t.Fatalf("token source from another directory: %v", err)
+		}
+		if tok, err := ts.Token(); err != nil || tok.AccessToken != "AT-2" {
+			t.Fatalf("refresh from another directory: %v", err)
+		}
+	})
+
+	t.Run("a refused consent keeps the redirect's text out of the error", func(t *testing.T) {
+		fake := newFakeGoogle(t, &tokenEndpoint{})
+		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
+		open := func(raw string) error {
+			u, err := url.Parse(raw)
+			if err != nil {
+				return err
+			}
+			q := u.Query()
+			go func() {
+				resp, err := http.Get(q.Get("redirect_uri") + "?error=CLIENT-SECRET-X&state=" + url.QueryEscape(q.Get("state")))
+				if err == nil {
+					resp.Body.Close()
+				}
+			}()
+			return nil
+		}
+		l := Login{ClientFile: writeClient(t), Store: store, HTTP: fake.client().HTTP, Open: open, Out: io.Discard}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err := l.Run(ctx)
+		if err == nil {
+			t.Fatal("a refused consent signed in")
+		}
+		if strings.Contains(err.Error(), "CLIENT-SECRET-X") {
+			t.Fatalf("error holds the redirect's text: %v", err)
+		}
+	})
+
+	t.Run("a malformed token file is not configured", func(t *testing.T) {
+		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
+		if err := os.MkdirAll(store.Dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(store.TokenPath(), []byte("not json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := store.TokenSource(context.Background(), export.NewClient(nil))
+		if !errors.Is(err, ErrNotConfigured) || export.IsLocal(err) {
+			t.Fatalf("err = %v, want ErrNotConfigured and not a local failure", err)
+		}
+	})
+
 	t.Run("no token file is not configured", func(t *testing.T) {
 		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
-		_, err := store.TokenSource(context.Background(), http.DefaultClient)
+		_, err := store.TokenSource(context.Background(), export.NewClient(nil))
 		if !errors.Is(err, ErrNotConfigured) {
 			t.Fatalf("err = %v, want ErrNotConfigured", err)
 		}

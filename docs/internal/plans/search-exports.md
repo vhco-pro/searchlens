@@ -243,7 +243,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./internal/export` before the client existed: build failure, `undefined: Client`, `undefined: NewClient`, `undefined: Reason`.
 - [x] T3 `internal/export/client.go` - the shared client, passed to each source through a `Doer` interface the source declares; T2 passes (AC-04, AC-06, AC-07)
       Evidence: `go test -count=1 -v ./internal/export`: the 5 T2 tests pass (redirect, retries with 5 cases, no retries, errors hiding the URL, fixed reasons); `go vet ./...` and `golangci-lint run`: 0 issues.
-- [ ] T4 `internal/google/auth_test.go` - failing `TestAuth` cases from the Test Plan: scope list, PKCE verifier, refused `state`, file modes, refresh and `invalid_grant`; they fail because sign-in does not exist (AC-01)
+- [x] T4 `internal/google/auth_test.go` - failing `TestAuth` cases from the Test Plan: scope list, PKCE verifier, refused `state`, file modes, refresh and `invalid_grant`; they fail because sign-in does not exist (AC-01)
+      Evidence: `go test -count=1 ./internal/google` before sign-in existed: build failure, `undefined: Store`, `undefined: Login`. `fake_test.go` adds the fake that maps every Google host to one `httptest` server and records each request.
 - [ ] T5 `internal/google/auth.go`, `cmd/searchlens/main.go` - `auth google`, token storage and refresh; T4 passes (AC-01)
 - [ ] T6 `internal/google/export_test.go` - failing `TestExport` cases from the Test Plan; they fail because the export does not exist (AC-02)
 - [ ] T7 `internal/google/export.go` - totals, per-day detail paging, `settled_through`, `row_cap_reached` and sitemaps; T6 passes (AC-02)

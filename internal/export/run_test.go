@@ -265,6 +265,7 @@ func TestNoSecrets(t *testing.T) {
 	secrets := []string{"AT-SECRET-1", "RT-SECRET-2", "CS-SECRET-3", "BING-SECRET-4", "CRUX-SECRET-5"}
 	echo := strings.Join(secrets, " ")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch r.Header.Get("X-Host") {
 		case "oauth2.googleapis.com":
 			w.WriteHeader(400)

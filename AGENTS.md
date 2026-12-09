@@ -25,8 +25,14 @@ correctness of the numbers, since later decisions compare them.
 
 ## Local commands and constraints
 
-The Go module does not exist yet; the first feature adds it and lists its
-commands here.
+Run these before committing Go changes; CI runs the same set:
+
+```bash
+go vet ./...
+go test -count=1 ./...
+golangci-lint run
+govulncheck ./...
+```
 
 - Tests never call Google or Bing. Use `httptest` fakes.
 - Never commit OAuth client files, tokens or API keys.

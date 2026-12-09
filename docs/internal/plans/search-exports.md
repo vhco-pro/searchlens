@@ -228,6 +228,102 @@ choose.
 
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | R-1 | spec | `f6580d6` | gpt-6.2-sol | procedural | 12 should-fix, 1 nit; advisory |
+
+### R-1
+
+TARGET: f6580d6b5d54e7a1bf74995c5d764261a5d39b6b
+
+FINDING: F-01
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Files and Secrets; AC-04 and AC-06; Test Plan: AC-06
+EVIDENCE: `search-exports.md:135,147-149,171-177` requires saving the API's error message while forbidding secrets in output. The upstream message can contain request details, and Go's `net/url.Error.Error()` includes the request URL, which carries the Bing or CrUX key. The proof does not require either case.
+PROPOSAL: Save a safe reason and the HTTP status when available. Test an upstream message that echoes a fake credential and a transport error containing a keyed URL, and check that neither leaks into files, logs or stderr.
+
+FINDING: F-02
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Commands and Read-only; AC-01 and AC-07; Test Plan: AC-07
+EVIDENCE: `search-exports.md:151-152,178-179` permits only the listed read endpoints. Google's desktop OAuth guide requires `POST https://oauth2.googleapis.com/token` for both code exchange and refresh. A working `auth google` command therefore fails AC-07 as written.
+PROPOSAL: List the Google OAuth destinations separately from the read-only data endpoints. Verify scheme, host, method and path for sign-in, refresh, export and inspect, including that credentialed requests do not follow redirects outside the allowlist.
+
+FINDING: F-03
+KIND: factual
+SEVERITY: should-fix
+WHERE: Context: Owner summary; Design: Google; AC-02; Test Plan: AC-02
+EVIDENCE: `search-exports.md:119-120` sets `settled_through` to `--to` when `first_incomplete_date` is absent. Google's Search Analytics reference says days without data are omitted and the metadata is present only when the range contains incomplete data points. An empty or lagging response can therefore mark an unobserved date as final.
+PROPOSAL: Define finality separately from date coverage and never infer coverage from the requested end date. Test an empty response, missing trailing dates with no metadata, and a response whose first incomplete date is the first requested day.
+
+FINDING: F-04
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Google; AC-02; Test Plan: AC-02
+EVIDENCE: `search-exports.md:117-122,165-167,189` promises every returned row and tests two full pages per grouping, including totals. The API returns one totals row per date, documents arbitrary tie ordering, and describes its 50,000-row cap and pagination for one-day queries. Fixed fake pages cannot establish that an offset walk over changing data produced a complete snapshot.
+PROPOSAL: Define coverage as what the API exposes, use day-bounded paging for detail or state the limits of range-wide paging, and make suspected truncation or duplicate keys visible. Use realistic totals and detail fixtures, and assert the exact exported keys, capped dates and sitemap entries.
+
+FINDING: F-05
+KIND: factual
+SEVERITY: should-fix
+WHERE: Context: Owner summary; Design: Google authentication and refresh; AC-01 and AC-08; Test Plan: AC-01
+EVIDENCE: `search-exports.md:28,39-41,103-107,143-144,188` promises one sign-in but proves only initial authorization. Google's OAuth expiration guide says external projects in Testing issue seven-day refresh tokens for scopes such as `webmasters.readonly`, shorter than the baseline and comparison cycle in issue #168.
+PROPOSAL: Document the consent-screen setting, token expiry and how to sign in again. Test a new CLI invocation using an expired access token, both when refresh succeeds and when Google returns `invalid_grant`.
+
+FINDING: F-06
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Files and Failure, retry and concurrency; AC-04; Test Plan: AC-04
+EVIDENCE: `search-exports.md:135,139-145,171-173,191` requires an HTTP status and API message even when a timeout or transport failure produces neither. The proof has both other sources unconfigured, so it can pass without preserving a successful source export. A 403 also ends the attempt before the 503 retries if both are scripted for one request.
+PROPOSAL: Define safe reasons for failures without an HTTP response. Use separate 403, exhausted 503 and transport failure cases with another source configured and succeeding, plus a no-credentials case that proves exit 0.
+
+FINDING: F-07
+KIND: factual
+SEVERITY: should-fix
+WHERE: Context: Owner summary; Design: Files and Failure, retry and concurrency; AC-04; Test Plan: AC-04
+EVIDENCE: `search-exports.md:136-145` makes `run.json` the completion marker, but AC-04 and its proof cover upstream failures only. They can pass even if a failed local write leaves a completion marker or the caller cannot distinguish an interrupted write from a completed run with gaps.
+PROPOSAL: Require a nonzero exit for directory or file-write failures, with no completion marker until every source file is in place. Prove it by forcing a local write failure and checking that it leaves the previous run untouched.
+
+FINDING: F-08
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Bing and Files; AC-03; Test Plan: AC-03
+EVIDENCE: `search-exports.md:123-125,134,168-169` calls Bing's latest returned date `settled_through` while noting that Bing gives no finality signal. Microsoft documents weekly updates to top-query and top-page statistics. For a historical range, the latest date returned can also be outside the exported range.
+PROPOSAL: Report Bing finality as unknown and, if useful, record the latest observed date among retained rows under a separate name. Test a range with no matching rows and a response with newer rows outside the range.
+
+FINDING: F-09
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Commands, CrUX and Files; AC-03; Test Plan: AC-03
+EVIDENCE: `search-exports.md:108-111,126-134` sends a URL-prefix property unchanged as the CrUX origin. Search Console permits prefixes such as `https://example.com/pets/`, while CrUX origins have no path. CrUX also returns its current 28-day window, regardless of the requested export dates.
+PROPOSAL: Derive a valid origin from the property, validate explicit overrides and record the effective origin and collection period separately from `--from` and `--to`. Test a path-based property and a historical export range.
+
+FINDING: F-10
+KIND: judgement
+SEVERITY: should-fix
+WHERE: Context: Owner summary; Design: CrUX and Files; AC-03 and AC-04; Test Plan: AC-03
+EVIDENCE: `search-exports.md:126-128,132-136,168-173` treats a CrUX 404 as no data for the origin and requires all three views when configured. Google's CrUX guide says a form-factor query can return not found even when the aggregate exists, because the narrower sample is smaller.
+PROPOSAL: Specify how the file preserves successful views alongside a missing form factor and how the manifest and exit code represent that result. Test an aggregate and phone success with a desktop 404.
+
+FINDING: F-11
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design: Failure, retry and concurrency; AC-05; Test Plan: AC-05
+EVIDENCE: `search-exports.md:139-142` both retries 429s and says inspection stops on a 429, without saying which rule wins. The proof describes a success and a 429 but does not require another URL, so it need not show that the remaining URL was skipped and reported as a gap.
+PROPOSAL: Say when inspection stops after a quota response. Use at least three URLs and assert that the first result survives, the quota-failing URL has a gap and the final URL has a gap without being requested.
+
+FINDING: F-12
+KIND: factual
+SEVERITY: should-fix
+WHERE: Frontmatter: covers; Scope: CI; AC-08; Test Plan: AC-08; Open Questions: Q2
+EVIDENCE: `search-exports.md:90-91,180-182,195,219-225` offers a private local-CI path but requires a passing workflow on the feature tip for either choice. The pinned delivery convention requires a full local check and a versioned hook for private repositories, with hosted checks run on request by default. The current repository is private.
+PROPOSAL: Make AC-08 and its proof conditional on the visibility decision. Include the local check, hook setup and verification rung if private, and add their files, the local instructions and the lint configuration to `covers` as applicable.
+
+FINDING: F-13
+KIND: factual
+SEVERITY: nit
+WHERE: Context: Owner summary and Background
+EVIDENCE: `search-exports.md:25,63-65` describes burns-gsc as one squashed commit with eight stars. The GitHub commits endpoint returned five distinct commits dated before the reviewed commit, and repository metadata showed 29 stars.
+PROPOSAL: Drop the volatile counts or date and pin the comparison, and keep the verified difference that matters here: the upstream tool includes write operations.
 
 ## Sources
 

@@ -214,13 +214,13 @@ the standard library for HTTP and JSON. No Google API client library.
 - [x] AC-04: A source without credentials is a `gap` with reason `not configured`. A source that fails is
   a `gap` with one of the fixed reasons. The other sources still write, `run.json` lists every status, and
   the exit code follows Design. A failed local write leaves no `run.json` and exits 1.
-      Evidence: `go test -count=1 -v ./internal/export -run TestGaps`, `357064a`, pass: 403, four 503s and a timeout each give a Google gap with its reason while CrUX writes `ok` and `run.json` lists all three, exit 1; no credentials exit 0; a read-only output directory exits 1 with no `run.json`.
+      Evidence: `go test -count=1 -v ./internal/export -run TestGaps` and `go test ./internal/google -run TestAuth`, `17feb01`, pass: 403, four 503s and a timeout each give a Google gap with its reason while CrUX writes `ok` and `run.json` lists all three, exit 1; no credentials exit 0; a read-only output directory exits 1 with no `run.json`; a malformed token file is a `not configured` gap rather than a stop (also seen with the built binary: three files and `run.json`, exit 0).
 - [x] AC-05: `searchlens inspect` writes `inspect.json` with each URL's returned index status. After a
   429, that URL and every later one is a `quota` gap, and the later ones are never requested.
       Evidence: `go test -count=1 -v ./internal/google -run TestInspect`, `357064a`, pass: the first URL keeps its index status, the second and third are `quota` gaps and the third is never requested; `inspect` wiring checked by hand with the built binary (no sign-in, `inspect.json` written). Fakes only.
 - [x] AC-06: No file in a run directory, log line or error message contains the access token, refresh
   token, client secret or an API key, including when an API error or a request error contains them.
-      Evidence: `go test -count=1 -v ./internal/export -run TestNoSecrets`, `357064a`, pass: API error bodies echoing all five fake secrets and a Bing transport error carrying its keyed URL leave none of them in the 8 output files or the run log; the command's stderr is that log, plus local-failure messages that hold only paths.
+      Evidence: `go test -count=1 -v ./internal/export -run TestNoSecrets` and `go test ./internal/google -run TestAuth`, `17feb01`, pass: API error bodies echoing all five fake secrets and a Bing transport error carrying its keyed URL leave none of them in the 8 output files or the run log, and a consent redirect whose `error` echoes the client secret leaves it out of the `auth google` error. The command's stderr is that log, plus local-failure messages that hold only paths.
 - [x] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
   list, and a redirect is never followed.
       Evidence: `go test -count=1 -v ./... -run TestReadOnly`, `357064a`, pass: sign-in, refresh, export and inspect send only requests in the Design endpoint list and exercise each one; a 302 is not followed. A mutation that let redirects through made the test fail.

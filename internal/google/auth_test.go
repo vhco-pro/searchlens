@@ -47,7 +47,8 @@ type tokenEndpoint struct {
 	refreshCode  int
 	refreshReply string
 	refreshes    int
-	failFirst    int // answer this many refreshes with 503 first
+	failFirst    int  // answer this many refreshes with 503 first
+	stall        bool // answer a refresh with a 200 and part of the body, then hang
 }
 
 func (e *tokenEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +69,12 @@ func (e *tokenEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"access_token":"AT-1","refresh_token":"RT-1","expires_in":3600,"token_type":"Bearer"}`)
 	case "refresh_token":
 		e.refreshes++
+		if e.stall {
+			_, _ = io.WriteString(w, `{"access_token":`)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
 		if e.refreshes <= e.failFirst {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -236,6 +243,23 @@ func TestAuth(t *testing.T) {
 		tok, err := ts.Token()
 		if err != nil || tok.AccessToken != "AT-2" || ep.refreshes != 2 {
 			t.Fatalf("token %v, err %v after %d refreshes; want AT-2 after 2", tok, err, ep.refreshes)
+		}
+	})
+
+	t.Run("a refresh that stalls mid-body is a timeout", func(t *testing.T) {
+		ep := &tokenEndpoint{stall: true}
+		fake := newFakeGoogle(t, ep)
+		store := expired(t, writeClient(t))
+		c := fake.client()
+		c.HTTP.Timeout = 50 * time.Millisecond
+		c.Retries = 0
+		ts, err := store.TokenSource(context.Background(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ts.Token()
+		if got := export.Reason(err); got != "timeout" {
+			t.Fatalf("reason = %q, want timeout", got)
 		}
 	})
 

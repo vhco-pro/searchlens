@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/vhco-pro/searchlens/internal/export"
 )
@@ -71,6 +72,7 @@ func TestCrUX(t *testing.T) {
 		}))
 		t.Cleanup(srv.Close)
 		c := export.NewClient(mapHost{srv.URL})
+		c.Backoff = func(int) time.Duration { return 0 }
 		return &API{Client: c, Key: "CRUX-KEY"}
 	}
 	notFound := `{"error":{"code":404,"message":"chrome ux report data not found","status":"NOT_FOUND"}}`
@@ -116,6 +118,37 @@ func TestCrUX(t *testing.T) {
 		}
 		if d := views["DESKTOP"].(map[string]any); d["status"] != "no_data" {
 			t.Errorf("DESKTOP = %v, want no_data", d)
+		}
+	})
+
+	t.Run("a failed view is a gap while the others keep their data", func(t *testing.T) {
+		asked := map[string]int{}
+		api := serve(t, func(ff string) (int, string) {
+			asked[ff]++
+			switch ff {
+			case "PHONE":
+				return 503, `{"error":{"code":503}}`
+			case "DESKTOP":
+				return 404, notFound
+			}
+			return 200, record
+		})
+		fields, err := api.Export(context.Background(), "https://example.com")
+		if err != nil {
+			t.Fatalf("export: %v, want ok because ALL has data", err)
+		}
+		views := decode(t, fields)["views"].(map[string]any)
+		if v := views["ALL"].(map[string]any); v["status"] != "ok" || v["metrics"] == nil {
+			t.Errorf("ALL = %v", v)
+		}
+		if v := views["PHONE"].(map[string]any); v["status"] != "gap" || v["reason"] != "http 503" || v["metrics"] != nil {
+			t.Errorf("PHONE = %v, want an http 503 gap", v)
+		}
+		if v := views["DESKTOP"].(map[string]any); v["status"] != "no_data" {
+			t.Errorf("DESKTOP = %v", v)
+		}
+		if asked["PHONE"] != 4 || asked["DESKTOP"] != 1 {
+			t.Errorf("requests = %v, want PHONE 4 and DESKTOP 1", asked)
 		}
 	})
 

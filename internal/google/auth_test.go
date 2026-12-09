@@ -313,6 +313,39 @@ func TestAuth(t *testing.T) {
 		}
 	})
 
+	t.Run("a refused code exchange does not tell the browser it is signed in", func(t *testing.T) {
+		fake := newFakeGoogle(t, &tokenEndpoint{})
+		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
+		page := make(chan string, 1)
+		open := func(raw string) error {
+			u, err := url.Parse(raw)
+			if err != nil {
+				return err
+			}
+			q := u.Query()
+			go func() {
+				resp, err := http.Get(q.Get("redirect_uri") + "?code=wrong-code&state=" + url.QueryEscape(q.Get("state")))
+				if err != nil {
+					page <- err.Error()
+					return
+				}
+				b, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				page <- string(b)
+			}()
+			return nil
+		}
+		l := Login{ClientFile: writeClient(t), Store: store, HTTP: fake.client().HTTP, Open: open, Out: io.Discard}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := l.Run(ctx); err == nil {
+			t.Fatal("a refused code exchange signed in")
+		}
+		if got := <-page; strings.Contains(got, "signed in") || !strings.Contains(got, "terminal") {
+			t.Errorf("browser page = %q, want it to send the user to the terminal", got)
+		}
+	})
+
 	t.Run("a malformed token file is not configured", func(t *testing.T) {
 		store := Store{Dir: filepath.Join(t.TempDir(), "searchlens")}
 		if err := os.MkdirAll(store.Dir, 0o700); err != nil {

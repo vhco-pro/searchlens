@@ -236,7 +236,21 @@ the standard library for HTTP and JSON. No Google API client library.
 
 ## Tasks
 
-None yet; written once the document is planned.
+- [ ] T1 `go.mod`, `cmd/searchlens/main.go`, `.github/workflows/ci.yml`, `.golangci.yml`, and removal of `Dockerfile`, `.goreleaser.yml`, `gitversion.yml` and `.github/workflows/build-and-release.yaml` - the module, a command skeleton and the CI workflow from Design; `go build ./... && go vet ./... && golangci-lint run` pass (AC-08)
+- [ ] T2 `internal/export/client_test.go` - failing tests for the shared HTTP client: a redirect is not followed, a 429 or 5xx is retried at most three times, and failures map to the fixed reasons without the request URL or error text; they fail because the client does not exist (AC-04, AC-06, AC-07)
+- [ ] T3 `internal/export/client.go` - the shared client, passed to each source through a `Doer` interface the source declares; T2 passes (AC-04, AC-06, AC-07)
+- [ ] T4 `internal/google/auth_test.go` - failing `TestAuth` cases from the Test Plan: scope list, PKCE verifier, refused `state`, file modes, refresh and `invalid_grant`; they fail because sign-in does not exist (AC-01)
+- [ ] T5 `internal/google/auth.go`, `cmd/searchlens/main.go` - `auth google`, token storage and refresh; T4 passes (AC-01)
+- [ ] T6 `internal/google/export_test.go` - failing `TestExport` cases from the Test Plan; they fail because the export does not exist (AC-02)
+- [ ] T7 `internal/google/export.go` - totals, per-day detail paging, `settled_through`, `row_cap_reached` and sitemaps; T6 passes (AC-02)
+- [ ] T8 `internal/google/inspect_test.go` - failing `TestInspect` with three URLs and a 429 on the second; it fails because inspect does not exist (AC-05)
+- [ ] T9 `internal/google/inspect.go` - URL Inspection that stops at a 429; T8 passes (AC-05)
+- [ ] T10 `internal/bing/bing_test.go`, `internal/crux/crux_test.go` - failing Bing and CrUX cases from the Test Plan; they fail because the sources do not exist (AC-03)
+- [ ] T11 `internal/bing/bing.go`, `internal/crux/crux.go` - the Bing and CrUX sources and origin derivation; T10 passes (AC-03)
+- [ ] T12 `internal/export/run_test.go` - failing `TestGaps` and `TestNoSecrets` from the Test Plan; they fail because the run does not exist (AC-04, AC-06)
+- [ ] T13 `internal/export/run.go`, `cmd/searchlens/main.go` - the run directory, atomic file writes, `run.json`, exit codes and the `export` and `inspect` commands; T12 passes (AC-04, AC-06)
+- [ ] T14 `internal/export/readonly_test.go` - `TestReadOnly` over sign-in, refresh, export and inspect through a transport mapping the real hosts to fakes; `go test ./... -run TestReadOnly` passes (AC-07)
+- [ ] T15 `README.md` - setup and usage: the OAuth desktop client, the seven-day expiry in Testing and signing in again, the environment variables and each command; a reading finds each item (AC-08)
 
 ## Open Questions
 

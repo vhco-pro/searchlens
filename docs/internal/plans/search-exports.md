@@ -255,7 +255,8 @@ the standard library for HTTP and JSON. No Google API client library.
       Evidence: `go test -count=1 ./internal/google` before inspect existed: build failure, `api.Inspect undefined (type *API has no field or method Inspect)`.
 - [x] T9 `internal/google/inspect.go` - URL Inspection that stops at a 429; T8 passes (AC-05)
       Evidence: `go test -count=1 -v -run TestInspect ./internal/google`: pass; the first URL keeps `indexStatusResult` as returned, the second and third are `quota` gaps and the third is never requested; `go vet ./...`, `golangci-lint run`: 0 issues. A refused sign-in also stops the loop, since every later call would fail the same way.
-- [ ] T10 `internal/bing/bing_test.go`, `internal/crux/crux_test.go` - failing Bing and CrUX cases from the Test Plan; they fail because the sources do not exist (AC-03)
+- [x] T10 `internal/bing/bing_test.go`, `internal/crux/crux_test.go` - failing Bing and CrUX cases from the Test Plan; they fail because the sources do not exist (AC-03)
+      Evidence: `go test -count=1 ./internal/bing ./internal/crux` before the sources existed: build failures, `undefined: API`, `undefined: SiteURL`, `undefined: Origin`.
 - [ ] T11 `internal/bing/bing.go`, `internal/crux/crux.go` - the Bing and CrUX sources and origin derivation; T10 passes (AC-03)
 - [ ] T12 `internal/export/run_test.go` - failing `TestGaps` and `TestNoSecrets` from the Test Plan; they fail because the run does not exist (AC-04, AC-06)
 - [ ] T13 `internal/export/run.go`, `cmd/searchlens/main.go` - the run directory, atomic file writes, `run.json`, exit codes and the `export` and `inspect` commands; T12 passes (AC-04, AC-06)

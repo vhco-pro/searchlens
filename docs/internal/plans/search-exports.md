@@ -204,6 +204,7 @@ the standard library for HTTP and JSON. No Google API client library.
   run refreshes an expired access token, and a refresh answered with `invalid_grant` gives the `sign-in
   expired` gap and tells the user to sign in again.
       Evidence: R-2 at `118d213`: not verified. The tests pass; the live sign-in and export against a real property were not run.
+      Residual: https://github.com/vhco-pro/searchlens/issues/1
 - [x] AC-02: `searchlens export` writes a new run directory whose `google.json` holds the totals rows,
   every row of the two detail groupings for each day across all pages, `settled_through` set only from
   what Google returned, `row_cap_reached` with the capped days, and the sitemaps list.

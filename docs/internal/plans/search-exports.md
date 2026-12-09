@@ -1,6 +1,6 @@
 ---
-status: in-progress
-status_description: "Implementing on feat/search-exports."
+status: complete
+status_description: "Shipped in PR #2. The live sign-in check is tracked in #1."
 issue: null
 branch: feat/search-exports
 goal: "One command saves a site's Search Console, Bing Webmaster and CrUX data as dated read-only JSON files that say which days are final."

@@ -1,6 +1,6 @@
 ---
-status: draft
-status_description: "Revised after spec review R-1 and the owner's answers; awaiting acceptance."
+status: planned
+status_description: "Accepted by the owner at cbc2eec after spec review R-1; tasks and implementation next."
 issue: null
 goal: "One command saves a site's Search Console, Bing Webmaster and CrUX data as dated read-only JSON files that say which days are final."
 covers:
@@ -252,6 +252,7 @@ None.
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-09 | R-1 | spec | `f6580d6` | gpt-6.2-sol | procedural | 12 should-fix, 1 nit; advisory |
+| 2026-12-09 | R-1 | spec | `cbc2eec` | n/a | n/a | accepted by owner |
 
 ### R-1
 

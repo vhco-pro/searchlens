@@ -226,10 +226,11 @@ the standard library for HTTP and JSON. No Google API client library.
 - [x] AC-07: Every request searchlens sends matches a method, scheme, host and path in the Design endpoint
   list, and a redirect is never followed.
       Evidence: `go test -count=1 -v ./... -run TestReadOnly`, `357064a`, pass: sign-in, refresh, export and inspect send only requests in the Design endpoint list and exercise each one; a 302 is not followed. A mutation that let redirects through made the test fail.
-- [ ] AC-08: The CI workflow in Design runs and passes, and the README
+- [x] AC-08: The CI workflow in Design runs and passes, and the README
   explains creating the OAuth desktop client, the consent screen's seven-day expiry in Testing and how to
   sign in again, the environment variables and each command.
       Evidence: R-2 at `118d213`: not verified. The README covers each item; no hosted CI run was observed before the push.
+      Evidence: GitHub Actions CI runs 48412865230 (push) and 48412870990 (pull_request) at `d875626`: job `check` succeeded on both. The README covers the OAuth desktop client, the seven-day Testing expiry and signing in again, the environment variables and each command.
 
 ## Test Plan
 

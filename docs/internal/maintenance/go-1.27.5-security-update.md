@@ -22,8 +22,16 @@ Required checks: `go vet ./...`, `go test -count=1 ./...`, `golangci-lint run`, 
 
 ## Reviews
 
-Pending independent maintenance review.
+### R-1
+
+Target: `3d5070baf67a8396a0e7363f89dafdaa2d7f6a18`
+Model: unknown
+Isolation: procedural
+
+```text
+NO FINDINGS
+```
 
 ## State
 
-review pending: all required checks passed locally on `go1.27.5`; awaiting independent maintenance review.
+locally complete: all required checks passed on `go1.27.5` (`No vulnerabilities found.`) and independent maintenance review R-1 returned no findings for `3d5070baf67a8396a0e7363f89dafdaa2d7f6a18`. Proceeding to PR publication, CI watch and merge as authorized.

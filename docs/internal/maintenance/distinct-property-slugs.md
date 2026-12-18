@@ -22,8 +22,16 @@ Required checks: `go vet ./...`, `go test -count=1 ./...`, `golangci-lint run`, 
 
 ## Reviews
 
-Pending independent maintenance review.
+### R-1
+
+Target: `6dcc117438fb6d6561a69891bc629d405c95dd9a`
+Model: unknown
+Isolation: procedural
+
+```text
+NO FINDINGS
+```
 
 ## State
 
-review pending: tests, vet and lint passed locally; `govulncheck` reported only pre-existing Go 1.27.4 standard library advisories; awaiting independent maintenance review.
+locally complete: required local checks observed (`go vet`, `go test -count=1`, `golangci-lint` passed; `govulncheck` reported only pre-existing Go 1.27.4 standard library advisories) and independent maintenance review R-1 returned no findings for `6dcc117438fb6d6561a69891bc629d405c95dd9a`. Stopped at the publication boundary (no push or PR without explicit publication request).

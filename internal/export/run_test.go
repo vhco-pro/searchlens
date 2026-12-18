@@ -332,3 +332,40 @@ func TestNoSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestSlugDistinctProperties(t *testing.T) {
+	a := "https://example.com/a/b/"
+	b := "https://example.com/a-b/"
+
+	slugA := export.Slug(a)
+	slugB := export.Slug(b)
+	if slugA == slugB {
+		t.Fatalf("Slug(%q) == Slug(%q) == %q; want distinct slugs", a, b, slugA)
+	}
+	if slugA != export.Slug(a) {
+		t.Fatalf("Slug(%q) is not stable: %q vs %q", a, slugA, export.Slug(a))
+	}
+	if !strings.HasPrefix(slugA, "https-example.com-a-b-") {
+		t.Errorf("Slug(%q) = %q; want readable prefix", a, slugA)
+	}
+
+	out := t.TempDir()
+	fixed := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	runFor := func(site string) string {
+		r := export.Run{
+			Out: out, Site: site, From: "2026-11-01", To: "2026-11-02",
+			Log: io.Discard, Now: func() time.Time { return fixed },
+		}
+		dir, code, err := r.Execute(context.Background(), nil)
+		if err != nil || code != 0 {
+			t.Fatalf("Execute(%q): code %d, err %v", site, code, err)
+		}
+		return dir
+	}
+
+	dirA := runFor(a)
+	dirB := runFor(b)
+	if filepath.Dir(dirA) == filepath.Dir(dirB) {
+		t.Fatalf("both properties wrote under the same parent directory: %s", filepath.Dir(dirA))
+	}
+}

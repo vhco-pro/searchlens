@@ -2,6 +2,7 @@ package export
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -43,9 +44,15 @@ var fine = map[string]bool{"not configured": true, "no CrUX data": true}
 
 var unsafeSlug = regexp.MustCompile(`[^A-Za-z0-9.-]+`)
 
-// Slug turns a property into a directory name.
+// Slug turns a property into a readable, collision-resistant directory name.
 func Slug(site string) string {
-	return strings.Trim(unsafeSlug.ReplaceAllString(site, "-"), "-")
+	base := strings.Trim(unsafeSlug.ReplaceAllString(site, "-"), "-")
+	sum := sha256.Sum256([]byte(site))
+	id := fmt.Sprintf("%x", sum[:4])
+	if base == "" {
+		return id
+	}
+	return base + "-" + id
 }
 
 // Execute runs every source in turn and writes its file, then run.json. It returns the run directory
